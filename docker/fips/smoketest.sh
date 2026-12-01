@@ -44,4 +44,10 @@ test -s /tmp/maps
 test -z "$(grep -v ' /usr/lib64/libcrypto' /tmp/maps)"
 # Any libcrypto/libssl outside /usr/lib64 itself, including wheel-style libcrypto-<hash>.so and /usr/lib64 subdirectories.
 test -z "$(find / -xdev -type f \( -name "libcrypto*.so*" -o -name "libssl*.so*" \) ! -regex "/usr/lib64/[^/]*" 2>/dev/null)"
+# Azure Batch layout (see fips-azure-batch-compat): /etc/ssl/certs is a real directory with the CA bundle, OpenSSL's
+# config is outside /etc/pki, and no trust-store link still points into /etc/pki.
+test -d /etc/ssl/certs && test ! -L /etc/ssl/certs && test -s /etc/ssl/certs/ca-certificates.crt
+test "$SSL_CERT_FILE" = /etc/ssl/certs/ca-certificates.crt
+test "$OPENSSL_CONF" = /usr/local/etc/ssl/openssl.cnf && test -s "$OPENSSL_CONF"
+test "$(readlink -f /opt/conda/ssl/cacert.pem)" = /etc/ssl/certs/ca-certificates.crt
 echo "smoketest: OK"

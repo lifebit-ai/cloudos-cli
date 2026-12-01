@@ -48,6 +48,10 @@ The CLI, `environment.yml`, `pip install -e /`, `PATH`, `LANG`/`LC_ALL=C.UTF-8`,
 - `TZ=Etc/UTC` (UBI has no `/etc/localtime`; Ubuntu defaults to UTC).
 - About 1 GB instead of 790 MB.
 
+## Azure Batch (since v2.101.1)
+
+Nextflow's Azure Batch executor (nf-azure) starts every task container with `-v /etc/ssl/certs:/etc/ssl/certs:ro -v /etc/pki:/etc/pki:ro`. On UBI, `/etc/ssl/certs` is a link into `/etc/pki`, so v2.101.0 couldn't start as an Azure Batch task (`mkdir .../etc/pki/tls: read-only file system`; Nextflow: "Cannot read exit status"), and with `/etc/pki` replaced by the node's, OpenSSL would lose its config, and with it FIPS mode. The last step of the Dockerfile, `fips-azure-batch-compat` (the same script as lifebit-ai/ADAPT-docker-containers `scripts/fips/`), makes `/etc/ssl/certs` a directory with a copy of the CA bundle (on Azure the node's bundle is mounted over it, under the same name), copies `openssl.cnf` to `/usr/local/etc/ssl/` (`OPENSSL_CONF`), and points conda's `cacert.pem` links to `/etc/ssl/certs/ca-certificates.crt` (`SSL_CERT_FILE`). `smoketest.sh` checks that layout.
+
 ## CI and releases
 - `release.yml` builds `Dockerfile` (with `SECURITY_REFRESH`, which re-runs the final `dnf upgrade`), runs `docker/fips/smoketest.sh`, applies the Trivy gate, and publishes `v<version>` and `:latest` as before.
 - `image-scan.yml` (every PR) and `security-autofix.yml` build the same `Dockerfile`; the PR scan runs the smoke test too. Autofix only edits `environment.yml`/`requirements.txt`, and is told never to change the `openssl` and `python` pins, which the hardening depends on.
