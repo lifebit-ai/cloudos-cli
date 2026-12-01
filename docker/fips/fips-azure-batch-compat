@@ -51,9 +51,22 @@ if [ -s "$java_store" ]; then
 fi
 
 # 3. Trust-store links into /etc/pki (absolute or relative) now point to the copies.
+# Every search writes to a file first and its exit status is checked, so a traversal error (an unreadable directory, a
+# filesystem error) fails the build instead of passing as "no links found".
+links="$(mktemp)"
+trap 'rm -f "$links"' EXIT
+list_links() {
+    find / -xdev -type l ! -path '/etc/pki/*' ! -path '/proc/*' ! -path '/sys/*' -print0 > "$links" \
+        || { echo "fips-azure-batch-compat: searching the filesystem for links failed" >&2; exit 1; }
+}
+resolve() {
+    readlink -m "$1" || { echo "fips-azure-batch-compat: cannot resolve $1" >&2; exit 1; }
+}
+
+list_links
 repointed=0
 while IFS= read -r -d '' link; do
-    target="$(readlink -m "$link")"
+    target="$(resolve "$link")"
     case "$target" in
         "$bundle" | /etc/pki/tls/certs/ca-bundle.crt | /etc/pki/tls/cert.pem)
             ln -sfn /etc/ssl/certs/ca-certificates.crt "$link"; repointed=$((repointed + 1)) ;;
@@ -61,11 +74,18 @@ while IFS= read -r -d '' link; do
             test -s "$etc_ssl/java/cacerts" || { echo "fips-azure-batch-compat: $link -> $target, no Java store" >&2; exit 1; }
             ln -sfn "$etc_ssl/java/cacerts" "$link"; repointed=$((repointed + 1)) ;;
     esac
-done < <(find / -xdev -type l ! -path '/etc/pki/*' ! -path '/proc/*' ! -path '/sys/*' -print0)
+done < "$links"
 
-# Nothing outside /etc/pki may still resolve into a trust store there.
-left="$(find / -xdev -type l ! -path '/etc/pki/*' ! -path '/proc/*' ! -path '/sys/*' -print0 \
-    | xargs -0 -r readlink -m | grep -E '^/etc/pki/(ca-trust/extracted|tls/cert|tls/certs|java)' || true)"
-if [ -n "$left" ]; then echo "fips-azure-batch-compat: links still resolve into /etc/pki: $left" >&2; exit 1; fi
+# Nothing outside /etc/pki may still resolve into a trust store there (searched again, after the changes above).
+list_links
+left=""
+while IFS= read -r -d '' link; do
+    target="$(resolve "$link")"
+    case "$target" in
+        /etc/pki/ca-trust/extracted/* | /etc/pki/tls/cert* | /etc/pki/tls/certs/* | /etc/pki/java/*)
+            left="$left $link -> $target;" ;;
+    esac
+done < "$links"
+if [ -n "$left" ]; then echo "fips-azure-batch-compat: links still resolve into /etc/pki:$left" >&2; exit 1; fi
 
 echo "fips-azure-batch-compat: /etc/ssl/certs is a directory, OpenSSL config in $etc_ssl, $repointed trust-store links re-pointed"
