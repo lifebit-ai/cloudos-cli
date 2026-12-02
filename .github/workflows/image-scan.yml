@@ -109,6 +109,15 @@ jobs:
         if: steps.loop.outcome == 'success'
         run: docker run --rm --entrypoint sh "$IMAGE" /docker/fips/smoketest.sh
 
+      # nf-azure mounts the node's /etc/ssl/certs and /etc/pki read-only (Ubuntu node: ca-certificates.crt, no CA files
+      # in /etc/pki). The image must start under them and pass the same smoke test, FIPS mode included.
+      - name: Smoke test image under Azure Batch mounts
+        if: steps.loop.outcome == 'success'
+        run: |
+          certs=$(mktemp -d); pki=$(mktemp -d)
+          cp /etc/ssl/certs/ca-certificates.crt "$certs/"
+          docker run --rm --entrypoint sh -v "$certs:/etc/ssl/certs:ro" -v "$pki:/etc/pki:ro" "$IMAGE" /docker/fips/smoketest.sh
+
       # Pushed with GITHUB_TOKEN, so the push doesn't start another run of
       # this or any other workflow: the rescan above is the check on it.
       - name: Push the fixes to the PR branch

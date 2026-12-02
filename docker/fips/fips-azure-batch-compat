@@ -17,6 +17,15 @@
 #      keeps its configuration (FIPS provider, crypto policy) when /etc/pki is hidden;
 #   3. re-points links into /etc/pki that are trust stores (conda */ssl/cacert.pem, /etc/ssl/cert.pem, the JDK's
 #      lib/security/cacerts) to copies outside /etc/pki.
+#   4. keeps rpm out of /etc/ssl/certs (%_netsharedpath, in /etc/rpm/macros.fips-azure-batch-compat): it is the
+#      ca-certificates package's link, and rpm can't replace the directory made in step 1 with it, so any later
+#      dnf transaction that updates or reinstalls ca-certificates would fail to unpack the package.
+# A dnf step after this one that updates ca-certificates resets /etc/ssl/cert.pem to its link into /etc/pki and
+# leaves the copied bundle stale: an image built FROM one with this step must run fips-azure-batch-compat again
+# after its own dnf steps.
+# The node's bundle must be named ca-certificates.crt. It is on Debian/Ubuntu nodes, and nf-azure's default pool
+# image is Ubuntu (no Lifebit pipeline sets another); a RHEL-family node would mount ca-bundle.crt there instead,
+# and every CA path below would be missing.
 # The Dockerfile must also set (they can't be set from here):
 #   ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
 #       GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt OPENSSL_CONF=/usr/local/etc/ssl/openssl.cnf
@@ -91,5 +100,9 @@ while IFS= read -r -d '' link; do
     esac
 done < "$links"
 if [ -n "$left" ]; then echo "fips-azure-batch-compat: links still resolve into /etc/pki:$left" >&2; exit 1; fi
+
+# 4. rpm must leave the /etc/ssl/certs directory alone (it would try to put ca-certificates' link back and fail).
+mkdir -p /etc/rpm
+echo '%_netsharedpath /etc/ssl/certs' > /etc/rpm/macros.fips-azure-batch-compat
 
 echo "fips-azure-batch-compat: /etc/ssl/certs is a directory, OpenSSL config in $etc_ssl, $repointed trust-store links re-pointed"
