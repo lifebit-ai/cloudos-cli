@@ -149,6 +149,16 @@ jobs:
           VER="${{ needs.check.outputs.version }}"
           docker run --rm --entrypoint sh "${QUAY_REPO}:v${VER}" /docker/fips/smoketest.sh
 
+      # nf-azure mounts the node's /etc/ssl/certs and /etc/pki read-only (Ubuntu node: ca-certificates.crt, no CA files
+      # in /etc/pki). The image must start under them and pass the same smoke test, FIPS mode included.
+      - name: Smoke test image under Azure Batch mounts
+        run: |
+          set -euo pipefail
+          VER="${{ needs.check.outputs.version }}"
+          certs=$(mktemp -d); pki=$(mktemp -d)
+          cp /etc/ssl/certs/ca-certificates.crt "$certs/"
+          docker run --rm --entrypoint sh -v "$certs:/etc/ssl/certs:ro" -v "$pki:/etc/pki:ro" "${QUAY_REPO}:v${VER}" /docker/fips/smoketest.sh
+
       # Same scan as the PR gate and the weekly security-autofix run (see
       # .github/actions/trivy-scan): fails on any CRITICAL/HIGH, counts
       # unfixed CVEs like the Harbor gate. A Trivy error also fails the step

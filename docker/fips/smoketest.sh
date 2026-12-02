@@ -44,4 +44,19 @@ test -s /tmp/maps
 test -z "$(grep -v ' /usr/lib64/libcrypto' /tmp/maps)"
 # Any libcrypto/libssl outside /usr/lib64 itself, including wheel-style libcrypto-<hash>.so and /usr/lib64 subdirectories.
 test -z "$(find / -xdev -type f \( -name "libcrypto*.so*" -o -name "libssl*.so*" \) ! -regex "/usr/lib64/[^/]*" 2>/dev/null)"
+# Azure Batch layout (see fips-azure-batch-compat): /etc/ssl/certs is a real directory with the CA bundle, OpenSSL's
+# config is outside /etc/pki, and no trust-store link still points into /etc/pki.
+# One test per line: under set -e only a failing simple command stops the script, not a failure early in an && list.
+test -d /etc/ssl/certs
+test ! -L /etc/ssl/certs
+test -s /etc/ssl/certs/ca-certificates.crt
+test "$SSL_CERT_FILE" = /etc/ssl/certs/ca-certificates.crt
+test "$CURL_CA_BUNDLE" = /etc/ssl/certs/ca-certificates.crt
+test "$GIT_SSL_CAINFO" = /etc/ssl/certs/ca-certificates.crt
+test "$OPENSSL_CONF" = /usr/local/etc/ssl/openssl.cnf
+test -s "$OPENSSL_CONF"
+test "$(readlink -f /opt/conda/ssl/cacert.pem)" = /etc/ssl/certs/ca-certificates.crt
+test "$(readlink -f /etc/ssl/cert.pem)" = /etc/ssl/certs/ca-certificates.crt
+# rpm must leave the /etc/ssl/certs directory alone, or a dnf update of ca-certificates fails to unpack it.
+grep -qx '%_netsharedpath /etc/ssl/certs' /etc/rpm/macros.fips-azure-batch-compat
 echo "smoketest: OK"

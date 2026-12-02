@@ -1,5 +1,11 @@
 ## lifebit-ai/cloudos-cli: changelog
 
+## v2.101.1 (2026-12-01)
+
+### Fix:
+
+- The Docker image (`quay.io/lifebitaiorg/cloudos-cli:v2.101.1` and `:latest`) now runs as an Azure Batch task container. Nextflow's Azure Batch executor mounts the node's `/etc/ssl/certs` and `/etc/pki` read-only into the container; in the UBI-based v2.101.0 image `/etc/ssl/certs` is a link into `/etc/pki`, so the container couldn't start (Nextflow: "Cannot read exit status"), and OpenSSL would have lost its config, and FIPS mode. `/etc/ssl/certs` is now a directory with a copy of the CA bundle, OpenSSL reads `/usr/local/etc/ssl/openssl.cnf` (`OPENSSL_CONF`), and `SSL_CERT_FILE`, `CURL_CA_BUNDLE` and `GIT_SSL_CAINFO` are `/etc/ssl/certs/ca-certificates.crt` (`requests`, and so the CLI, reads `CURL_CA_BUNDLE`). rpm is kept out of `/etc/ssl/certs`, so `dnf` can still update `ca-certificates`; images built `FROM` this one must re-run `fips-azure-batch-compat` after their own `dnf` or `update-ca-trust` steps. See `docker/fips/README.md`. The CLI code is unchanged
+
 ## v2.101.0 (2026-11-16)
 
 ### Feat:

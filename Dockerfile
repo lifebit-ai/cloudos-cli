@@ -123,5 +123,20 @@ RUN dnf upgrade -y --exclude='openssl-fips-provider*' \
     && dnf clean all \
     && rm -rf /var/cache/dnf
 
+# Azure Batch: Nextflow's nf-azure mounts the node's /etc/ssl/certs and /etc/pki read-only into every task container.
+# On UBI /etc/ssl/certs is a link into /etc/pki, so the image couldn't even start there, and OpenSSL would lose its
+# config (and FIPS mode). fips-azure-batch-compat (from lifebit-ai/ADAPT-docker-containers scripts/fips/) moves the CA
+# bundle and OpenSSL's config out of /etc/pki and re-points conda's cacert.pem links. Last, after the security update.
+# It also keeps rpm out of the new /etc/ssl/certs directory (%_netsharedpath), so a later dnf transaction with
+# ca-certificates in it doesn't fail; an image built FROM this one must re-run fips-azure-batch-compat after its own
+# dnf steps. See docker/fips/README.md.
+COPY docker/fips/fips-azure-batch-compat /usr/local/bin/fips-azure-batch-compat
+RUN chmod 755 /usr/local/bin/fips-azure-batch-compat \
+    && fips-azure-batch-compat
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+    GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt \
+    OPENSSL_CONF=/usr/local/etc/ssl/openssl.cnf
+
 CMD ["/bin/bash"]
 ENTRYPOINT []
