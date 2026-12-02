@@ -132,6 +132,8 @@ COPY docker/fips/fips-azure-batch-compat /usr/local/bin/fips-azure-batch-compat
 RUN chmod 755 /usr/local/bin/fips-azure-batch-compat \
     && fips-azure-batch-compat
 ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+    GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt \
     OPENSSL_CONF=/usr/local/etc/ssl/openssl.cnf
 
 CMD ["/bin/bash"]

@@ -18,7 +18,11 @@
 #   3. re-points links into /etc/pki that are trust stores (conda */ssl/cacert.pem, /etc/ssl/cert.pem, the JDK's
 #      lib/security/cacerts) to copies outside /etc/pki.
 # The Dockerfile must also set (they can't be set from here):
-#   ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt OPENSSL_CONF=/usr/local/etc/ssl/openssl.cnf
+#   ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+#       GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt OPENSSL_CONF=/usr/local/etc/ssl/openssl.cnf
+# SSL_CERT_FILE covers OpenSSL-based clients (Python, conda's libcurl). UBI's own libcurl (htslib's bcftools, tabix
+# and bgzip, the curl tool) has a CA path under /etc/pki compiled in and ignores it: htslib and curl read
+# CURL_CA_BUNDLE instead, and git reads GIT_SSL_CAINFO.
 #
 # Canonical copy: scripts/fips/fips-azure-batch-compat. Every image folder carries an identical copy (each folder is
 # its own build context); the "FIPS hardening script drift" workflow compares them.

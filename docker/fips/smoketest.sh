@@ -51,6 +51,8 @@ test -d /etc/ssl/certs
 test ! -L /etc/ssl/certs
 test -s /etc/ssl/certs/ca-certificates.crt
 test "$SSL_CERT_FILE" = /etc/ssl/certs/ca-certificates.crt
+test "$CURL_CA_BUNDLE" = /etc/ssl/certs/ca-certificates.crt
+test "$GIT_SSL_CAINFO" = /etc/ssl/certs/ca-certificates.crt
 test "$OPENSSL_CONF" = /usr/local/etc/ssl/openssl.cnf
 test -s "$OPENSSL_CONF"
 test "$(readlink -f /opt/conda/ssl/cacert.pem)" = /etc/ssl/certs/ca-certificates.crt
