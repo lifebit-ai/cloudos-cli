@@ -104,5 +104,10 @@ if [ -n "$left" ]; then echo "fips-azure-batch-compat: links still resolve into 
 # 4. rpm must leave the /etc/ssl/certs directory alone (it would try to put ca-certificates' link back and fail).
 mkdir -p /etc/rpm
 echo '%_netsharedpath /etc/ssl/certs' > /etc/rpm/macros.fips-azure-batch-compat
+case ":$(rpm --eval '%_netsharedpath'):" in
+    *:/etc/ssl/certs:*) ;;
+    *) echo "fips-azure-batch-compat: rpm's %_netsharedpath is '$(rpm --eval '%_netsharedpath')'," \
+           "another macro file overrides it" >&2; exit 1 ;;
+esac
 
 echo "fips-azure-batch-compat: /etc/ssl/certs is a directory, OpenSSL config in $etc_ssl, $repointed trust-store links re-pointed"
