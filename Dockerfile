@@ -18,7 +18,7 @@
 # Pinned to amd64: the digest is a multi-arch index, but the Miniforge installer and MINIFORGE_SHA256 below are
 # x86_64 only, so without this an arm64 machine (e.g. Apple Silicon) pulls the arm64 UBI and the installer fails.
 # CI and releases are amd64; elsewhere, Docker emulates it.
-FROM --platform=linux/amd64 registry.access.redhat.com/ubi10/ubi:10.3@sha256:73ea54bfbfb586075bd3d45df6483a7f68875233c8cc7cebcf9b2bb42306c308
+FROM --platform=linux/amd64 registry.access.redhat.com/ubi10/ubi:10.3@sha256:63cb75cb0df7775e722843be050ed2cbd8dd8871d15dfd759b8c5014a42f62f0
 
 LABEL name="quay.io/lifebitaiorg/cloudos-cli" \
       description="The cloudos-cli docker container" \
