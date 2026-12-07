@@ -236,6 +236,20 @@ class TestNextflowVersionsFromApi:
         with pytest.raises(ValueError, match='no Nextflow versions'):
             parse_nextflow_versions(content, 'aws')
 
+    @pytest.mark.parametrize('version', [None, '', 26])
+    def test_malformed_version_entry_raises(self, version):
+        content = {'nextflowVersions': [{'version': '25.10.4'}, {'version': version}]}
+        with pytest.raises(ValueError, match='invalid Nextflow version in the response'):
+            parse_nextflow_versions(content, 'aws')
+
+    def test_fetch_falls_back_on_malformed_version_entry(self):
+        cloudos = MagicMock()
+        cloudos.get_nextflow_versions.return_value = {'nextflowVersions': [{'version': None}]}
+        with patch('cloudos_cli.utils.nextflow_version.click.secho') as mock_secho:
+            versions = fetch_nextflow_versions(cloudos, workspace_id='ws', execution_platform='aws')
+        assert not versions.from_api
+        assert 'invalid Nextflow version' in mock_secho.call_args[0][0]
+
     def test_version_tuple_ignores_suffix(self):
         assert version_tuple('22.11.1-edge') == (22, 11, 1)
         assert version_tuple('latest') is None

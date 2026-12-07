@@ -182,3 +182,27 @@ class TestValidateEnvironmentVariablesWithApiVersions:
                                              f'{platform_versions}, which doesn\'t accept it'):
             validate_environment_variables(SYNTAX_PARSER_V2, platform_versions, execution_platform=platform,
                                            nextflow_versions=api_versions(platform))
+
+    @staticmethod
+    def differing_allowlists():
+        """24.04.4 accepts no variable, 25.04.8 only v1 and 25.10.4 only v2."""
+        def definition(values):
+            return [{'name': 'NXF_SYNTAX_PARSER', 'type': 'enum', 'allowedValues': values}]
+        content = {'nextflowVersions': [
+            {'version': '24.04.4', 'environmentVariables': []},
+            {'version': '25.04.8', 'environmentVariables': definition(['v1'])},
+            {'version': '25.10.4', 'environmentVariables': definition(['v2'])}]}
+        return parse_nextflow_versions(content, 'aws')
+
+    def test_version_is_checked_before_value(self):
+        """An incompatible version is reported, not the values of another version."""
+        with pytest.raises(ValueError, match='not supported by Nextflow 24.04.4.*'
+                                             'Use one of these Nextflow versions: 25.04.8, 25.10.4.'):
+            validate_environment_variables(SYNTAX_PARSER_V2, '24.04.4',
+                                           nextflow_versions=self.differing_allowlists())
+
+    def test_values_come_from_the_job_version(self):
+        versions = self.differing_allowlists()
+        validate_environment_variables(SYNTAX_PARSER_V2, '25.10.4', nextflow_versions=versions)
+        with pytest.raises(ValueError, match='Allowed values: v1.'):
+            validate_environment_variables(SYNTAX_PARSER_V2, '25.04.8', nextflow_versions=versions)

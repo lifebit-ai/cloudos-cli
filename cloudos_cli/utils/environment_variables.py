@@ -6,7 +6,6 @@ from cloudos_cli.constants import (
     NEXTFLOW_LATEST
 )
 from cloudos_cli.utils.nextflow_version import (
-    AllowedValues,
     NextflowVersions,
     built_in_nextflow_versions
 )
@@ -99,18 +98,6 @@ def _check_name(
                      f"Supported environment variables: {supported}.")
 
 
-def _allowed_values(
-    name: str,
-    nextflow_version: str | None,
-    nextflow_versions: NextflowVersions,
-    compatible: list[str]
-) -> AllowedValues:
-    info = nextflow_versions.get(nextflow_version)
-    if info is None or name not in info.environment_variables:
-        info = nextflow_versions.get(compatible[0])
-    return info.environment_variables[name]
-
-
 def _validate_environment_variable(
     env_var: dict[str, str],
     nextflow_version: str | None,
@@ -122,17 +109,17 @@ def _validate_environment_variable(
     compatible = [info.version for info in nextflow_versions.versions
                   if name in info.environment_variables]
     _check_name(name, nextflow_versions, compatible)
-    allowed_values = _allowed_values(name, nextflow_version, nextflow_versions,
-                                     compatible)
-    if allowed_values is not None and value not in allowed_values:
-        raise ValueError(f"Invalid value '{value}' for environment variable '{name}'. "
-                         f"Allowed values: {', '.join(allowed_values)}.")
     if nextflow_version not in compatible:
         note = f'{version_note} ' if version_note else ''
         raise ValueError(f"Environment variable '{name}' is not supported by Nextflow "
                          f"{nextflow_version}, the version the job uses. {note}"
                          "Use one of these Nextflow versions: "
                          f"{', '.join(compatible)}.")
+    # The allowed values of the job's version (they may differ between versions)
+    allowed_values = nextflow_versions.get(nextflow_version).environment_variables[name]
+    if allowed_values is not None and value not in allowed_values:
+        raise ValueError(f"Invalid value '{value}' for environment variable '{name}'. "
+                         f"Allowed values: {', '.join(allowed_values)}.")
 
 
 def validate_environment_variables(

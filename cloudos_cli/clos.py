@@ -1611,8 +1611,8 @@ class Cloudos:
 
         Returns:
         --------
-            The server response: {'defaultVersion': ..., 'nextflowVersions': [{'version': ...,
-            'environmentVariables': [...]}, ...]}.
+            The server response: {'defaultVersion': ..., 'nextflowVersions':
+            [{'version': ..., 'environmentVariables': [...]}, ...]}.
 
         Raises:
         -------
@@ -1631,7 +1631,8 @@ class Cloudos:
             raise BadRequestException(response)
         try:
             return response.json()
-        except requests.exceptions.JSONDecodeError as exc:
+        except ValueError as exc:
+            # JSON decode errors subclass ValueError on every supported requests version
             raise ValueError('the response is not JSON') from exc
 
     def detect_workflow(self, workflow_name, workspace_id, verify=True, last=False):

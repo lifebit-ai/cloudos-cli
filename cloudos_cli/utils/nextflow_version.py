@@ -148,6 +148,8 @@ def _parse_allowed_values(definition: dict) -> AllowedValues:
 
 def _parse_version_info(item: dict) -> NextflowVersionInfo:
     version = item['version']
+    if not isinstance(version, str) or not version:
+        raise ValueError(f'invalid Nextflow version in the response: {version!r}')
     definitions = item.get('environmentVariables')
     if definitions is None:
         # Older API without per-version environment variables: built-in allowlist
