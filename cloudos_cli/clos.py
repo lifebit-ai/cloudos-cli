@@ -12,7 +12,15 @@ from cloudos_cli.utils.requests import retry_requests_get, retry_requests_post, 
 import pandas as pd
 from cloudos_cli.utils.last_wf import youngest_workflow_id_by_name
 from datetime import datetime, timezone
-from cloudos_cli.constants import JOB_COMPLETED, JOB_FAILED, JOB_ABORTED, NEXTFLOW_VERSIONS_ENDPOINT
+from cloudos_cli.constants import (
+    JOB_COMPLETED,
+    JOB_FAILED,
+    JOB_ABORTED,
+    NEXTFLOW_VERSIONS_ENDPOINT,
+    NEXTFLOW_VERSIONS_RETRIES,
+    NEXTFLOW_VERSIONS_TIMEOUT,
+    PLATFORM_WORKFLOW_GROUPS
+)
 
 @dataclass
 class Cloudos:
@@ -1616,7 +1624,9 @@ class Cloudos:
         }
         url = (f"{self.cloudos_url}/{NEXTFLOW_VERSIONS_ENDPOINT}"
                f"?executionPlatform={execution_platform}&teamId={workspace_id}")
-        response = retry_requests_get(url, headers=headers, verify=verify)
+        response = retry_requests_get(url, total=NEXTFLOW_VERSIONS_RETRIES,
+                                      headers=headers, verify=verify,
+                                      timeout=NEXTFLOW_VERSIONS_TIMEOUT)
         if response.status_code >= 400:
             raise BadRequestException(response)
         try:
@@ -1676,18 +1686,7 @@ class Cloudos:
         # get a list of all groups
         group = self.workflow_content_query(workspace_id, workflow_name, verify=verify, query="group", last=last)
 
-        module_groups = ['system-tools',
-                         'data-factory-data-connection-etl',
-                         'data-factory',
-                         'data-factory-omics-etl',
-                         'drug-discovery',
-                         'data-factory-omics-insights',
-                         'intermediate'
-                         ]
-        if group[0] in module_groups:
-            return True
-        else:
-            return False
+        return group[0] in PLATFORM_WORKFLOW_GROUPS
 
     def get_project_list(self, workspace_id, verify=True, get_all=True,
                          page=1, page_size=10, max_page_size=100):

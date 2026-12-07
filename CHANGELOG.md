@@ -15,6 +15,8 @@
 - `--nextflow-version 26.04.6` was rejected on AWS
 - `--nextflow-version latest` used 25.10.4 instead of the newest version Lifebit Platform supports (`26.04.6` on AWS)
 - `job clone` and `job resume` sent `latest` to the API unresolved; it is now resolved to the newest supported version
+- `job clone` and `job resume` of a Lifebit Platform Workflow job now keep its fixed Nextflow version (22.10.8, or 22.11.1-edge on Azure) and reject `--environment-variable`, as `job run` does
+- The request for the supported Nextflow versions has a timeout (10 s to connect, 30 s to read, 2 retries), so a server that doesn't answer leads to the built-in list instead of a hang
 - When a Lifebit Platform Workflow runs with its fixed Nextflow version (22.10.8, or 22.11.1-edge on Azure) instead of the requested one, the warning now shows the requested version
 
 ## v2.101.1 (2026-12-01)

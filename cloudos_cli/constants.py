@@ -9,6 +9,10 @@ JOB_ABORTED = 'aborted'
 # The supported versions are fetched from the API (GET /api/v1/jobs/nextflow/versions); these
 # lists are only the fallback used when that request fails (e.g. a deployment without it).
 NEXTFLOW_VERSIONS_ENDPOINT = 'api/v1/jobs/nextflow/versions'
+# (connect, read) timeout in seconds and retries of the versions request, so a
+# server that doesn't answer leads to the built-in fallback instead of a hang
+NEXTFLOW_VERSIONS_TIMEOUT = (10, 30)
+NEXTFLOW_VERSIONS_RETRIES = 2
 NEXTFLOW_LATEST = 'latest'
 AWS_NEXTFLOW_VERSIONS = ['22.10.8', '24.04.4', '25.04.8', '25.10.4', '26.04.6']
 AZURE_NEXTFLOW_VERSIONS = ['22.11.1-edge']
@@ -16,6 +20,18 @@ HPC_NEXTFLOW_VERSIONS = ['22.10.8']
 AWS_NEXTFLOW_LATEST = '26.04.6'
 AZURE_NEXTFLOW_LATEST = '22.11.1-edge'
 HPC_NEXTFLOW_LATEST = '22.10.8'
+
+# Workflow groups of Lifebit Platform Workflows (modules), which run with a fixed
+# Nextflow version
+PLATFORM_WORKFLOW_GROUPS = (
+    'system-tools',
+    'data-factory-data-connection-etl',
+    'data-factory',
+    'data-factory-omics-etl',
+    'drug-discovery',
+    'data-factory-omics-insights',
+    'intermediate'
+)
 
 # Nextflow version defaults by workflow type
 PLATFORM_WORKFLOW_NEXTFLOW_VERSION = '22.10.8'  # For Lifebit Platform workflows (modules)

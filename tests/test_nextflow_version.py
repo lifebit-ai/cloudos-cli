@@ -22,7 +22,9 @@ from cloudos_cli.constants import (
     HPC_NEXTFLOW_LATEST,
     PLATFORM_WORKFLOW_NEXTFLOW_VERSION,
     USER_WORKFLOW_NEXTFLOW_VERSION,
-    AWS_NEXTFLOW_VERSIONS
+    AWS_NEXTFLOW_VERSIONS,
+    NEXTFLOW_VERSIONS_RETRIES,
+    NEXTFLOW_VERSIONS_TIMEOUT
 )
 
 NEXTFLOW_VERSIONS_INPUT = 'tests/test_data/nextflow_versions_{}.json'
@@ -317,3 +319,27 @@ class TestNextflowVersionsFromApi:
                                                    execution_platform='aws')
         assert not versions.from_api
         assert 'the response is not JSON' in mock_secho.call_args[0][0]
+
+    def test_get_nextflow_versions_uses_timeout_and_few_retries(self):
+        """A server that never answers must lead to the fallback, not a hang."""
+        cloudos = Cloudos('http://cloudos.lifebit.ai', 'key', None)
+        with patch('cloudos_cli.clos.retry_requests_get') as mock_get:
+            mock_get.return_value.status_code = 200
+            mock_get.return_value.json.return_value = api_response()
+            cloudos.get_nextflow_versions('ws', 'aws')
+        kwargs = mock_get.call_args.kwargs
+        assert kwargs['timeout'] == NEXTFLOW_VERSIONS_TIMEOUT
+        assert kwargs['total'] == NEXTFLOW_VERSIONS_RETRIES
+
+    def test_fetch_falls_back_on_read_timeout(self):
+        cloudos = Cloudos('http://cloudos.lifebit.ai', 'key', None)
+        with responses.RequestsMock() as rsps:
+            rsps.add(responses.GET,
+                     'http://cloudos.lifebit.ai/api/v1/jobs/nextflow/versions'
+                     '?executionPlatform=aws&teamId=ws',
+                     body=requests.exceptions.ReadTimeout('read timed out'))
+            with patch('cloudos_cli.utils.nextflow_version.click.secho') as mock_secho:
+                versions = fetch_nextflow_versions(cloudos, workspace_id='ws',
+                                                   execution_platform='aws')
+        assert not versions.from_api
+        assert 'read timed out' in mock_secho.call_args[0][0]

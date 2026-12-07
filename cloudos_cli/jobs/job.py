@@ -19,6 +19,7 @@ from cloudos_cli.utils.environment_variables import (
     validate_environment_variables
 )
 from cloudos_cli.utils.nextflow_version import fetch_nextflow_versions, resolve_nextflow_version
+from cloudos_cli.constants import PLATFORM_WORKFLOW_GROUPS
 import os
 import click
 from datetime import datetime
@@ -1310,6 +1311,28 @@ class Job(Cloudos):
         else:
             raise ValueError(f"Field '{field}' not found in endpoint 'jobs'.")
 
+    def get_source_workflow(
+        self,
+        job_id: str,
+        verify: bool | str = True
+    ) -> tuple[str | None, bool]:
+        """Return a job's workflow name and whether it is a Lifebit Platform Workflow.
+
+        Parameters:
+        -----------
+        job_id: string
+            The Lifebit Platform job id.
+        verify: boolean or string
+            Whether to use SSL verification, or the path to the SSL certificate file.
+
+        Returns:
+        --------
+            (workflow name, True if the workflow is a Platform Workflow (module)).
+        """
+        workflow = self.get_field_from_jobs_endpoint(job_id, field="workflow",
+                                                     verify=verify) or {}
+        return workflow.get('name'), workflow.get('group') in PLATFORM_WORKFLOW_GROUPS
+
     def clone_or_resume_job(self, 
                   source_job_id,
                   queue_name=None,
@@ -1430,17 +1453,22 @@ class Job(Cloudos):
                 cloned_payload['masterInstance'] = {'requestedInstance': {}}
             cloned_payload['masterInstance']['requestedInstance']['type'] = master_instance
 
-        # Override nextflow version if provided (only for non-docker workflows)
+        # Override nextflow version if provided (only for non-docker workflows).
+        # Platform Workflows keep their fixed version, as in 'job run'.
         execution_platform = cloned_payload.get('executionPlatform', 'aws')
         nextflow_versions = None
+        source_workflow = None
         if nextflow_version and 'nextflowVersion' in cloned_payload:
+            source_workflow = self.get_source_workflow(source_job_id, verify=verify)
+            workflow_name, is_module = source_workflow
             nextflow_versions = fetch_nextflow_versions(self, workspace_id=self.workspace_id,
                                                         execution_platform=execution_platform,
                                                         verify=verify)
             cloned_payload['nextflowVersion'] = resolve_nextflow_version(
                 nextflow_version=nextflow_version,
                 execution_platform=execution_platform,
-                is_module=False,
+                is_module=is_module,
+                workflow_name=workflow_name,
                 nextflow_versions=nextflow_versions
             )
         elif nextflow_version and cloned_payload['executionPlatform'] == 'azure' and\
@@ -1522,7 +1550,14 @@ class Job(Cloudos):
                 workflow_type = 'wdl'
             else:
                 workflow_type = 'nextflow'
-            if nextflow_versions is None and workflow_type == 'nextflow':
+            is_module = False
+            if workflow_type == 'nextflow':
+                if source_workflow is None:
+                    source_workflow = self.get_source_workflow(source_job_id,
+                                                               verify=verify)
+                is_module = source_workflow[1]
+            if (nextflow_versions is None and workflow_type == 'nextflow'
+                    and not is_module):
                 nextflow_versions = fetch_nextflow_versions(
                     self, workspace_id=self.workspace_id,
                     execution_platform=execution_platform, verify=verify)
@@ -1530,6 +1565,7 @@ class Job(Cloudos):
                                            cloned_payload.get('nextflowVersion'),
                                            workflow_type=workflow_type,
                                            execution_platform=execution_platform,
+                                           is_module=is_module,
                                            nextflow_versions=nextflow_versions)
             cloned_payload['environmentVariables'] = environment_variables
 

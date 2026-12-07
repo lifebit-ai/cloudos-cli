@@ -61,11 +61,14 @@ def add_job_post(body_file=SEND_JOB_RESPONSE):
     responses.add(responses.POST, url=JOBS_URL, body=load_json_file(body_file), status=200)
 
 
-def add_source_job(payload_overrides=None):
+def add_source_job(payload_overrides=None, workflow_group='user'):
+    """Register the source job: its request payload and its details (workflow group)."""
     payload = json.loads(load_json_file(JOB_PAYLOAD_INPUT))
     payload.update(payload_overrides or {})
+    details = json.loads(load_json_file(JOB_DETAILS_INPUT))
+    details['workflow']['group'] = workflow_group
     responses.add(responses.GET, url=PAYLOAD_URL, body=json.dumps(payload), status=200)
-    responses.add(responses.GET, url=JOB_URL, body=load_json_file(JOB_DETAILS_INPUT), status=200)
+    responses.add(responses.GET, url=JOB_URL, body=json.dumps(details), status=200)
     add_nextflow_versions(payload.get('executionPlatform', 'aws'))
 
 
@@ -235,6 +238,29 @@ def test_clone_resume_with_latest_uses_newest_api_version(mode, nextflow_version
     make_job().clone_or_resume_job(source_job_id=SOURCE_JOB_ID, mode=mode,
                                    nextflow_version=nextflow_version)
     assert sent_payload()['nextflowVersion'] == '26.04.6'
+
+
+@mock.patch('cloudos_cli.clos', mock.MagicMock())
+@responses.activate
+@pytest.mark.parametrize('mode', ['clone', 'resume'])
+def test_clone_resume_platform_workflow_keeps_fixed_version(mode, capsys):
+    """A Platform Workflow job keeps 22.10.8 with 'latest', as in 'job run'."""
+    add_source_job(workflow_group='drug-discovery')  # original job: Nextflow 22.10.8
+    add_job_post(CLONE_RESPONSE_INPUT)
+    make_job().clone_or_resume_job(source_job_id=SOURCE_JOB_ID, mode=mode, nextflow_version='latest')
+    assert sent_payload()['nextflowVersion'] == '22.10.8'
+    assert 'Platform Workflows only work with Nextflow version 22.10.8' in capsys.readouterr().out
+
+
+@mock.patch('cloudos_cli.clos', mock.MagicMock())
+@responses.activate
+def test_clone_platform_workflow_rejects_environment_variable():
+    """Environment variables can't be added to a Platform Workflow job, as in 'job run'."""
+    add_source_job(workflow_group='drug-discovery')
+    with pytest.raises(ValueError, match="can't be used with Lifebit Platform Workflows"):
+        make_job().clone_or_resume_job(source_job_id=SOURCE_JOB_ID, mode='clone',
+                                       environment_variable=('NXF_SYNTAX_PARSER=v2',))
+    assert not posts()
 
 
 @mock.patch('cloudos_cli.clos', mock.MagicMock())
