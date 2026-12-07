@@ -1,5 +1,22 @@
 ## lifebit-ai/cloudos-cli: changelog
 
+## v2.102.0 (2026-12-07)
+
+### Feat:
+
+- `job run`, `job clone` and `job resume` get the supported Nextflow versions from Lifebit Platform (`GET /api/v1/jobs/nextflow/versions`) for the execution platform, instead of a fixed list in the CLI. A version added to Lifebit Platform, such as `26.04.6` on AWS, can be used without a CLI release
+- `--nextflow-version` takes any value; an unsupported version stops with an error that lists the versions Lifebit Platform supports
+- The allowlist of `--environment-variable` (names and allowed values for each Nextflow version) comes from the same endpoint
+- If the versions can't be fetched, the CLI shows a warning and uses its built-in list, which now includes `26.04.6`
+- Python SDK: `Job.send_job(..., nextflow_versions=...)`, `Cloudos.get_nextflow_versions()` and `cloudos_cli.utils.nextflow_version.fetch_nextflow_versions()`
+
+### Fix:
+
+- `--nextflow-version 26.04.6` was rejected on AWS
+- `--nextflow-version latest` used 25.10.4 instead of the newest version Lifebit Platform supports (`26.04.6` on AWS)
+- `job clone` and `job resume` sent `latest` to the API unresolved; it is now resolved to the newest supported version
+- When a Lifebit Platform Workflow runs with its fixed Nextflow version (22.10.8, or 22.11.1-edge on Azure) instead of the requested one, the warning now shows the requested version
+
 ## v2.101.1 (2026-12-01)
 
 ### Fix:

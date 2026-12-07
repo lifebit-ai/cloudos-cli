@@ -1,13 +1,23 @@
 """Tests for Nextflow runtime environment variable parsing and validation."""
 
+import json
+
 import pytest
 from cloudos_cli.utils.environment_variables import (
     parse_environment_variables,
     merge_environment_variables,
     validate_environment_variables
 )
+from cloudos_cli.utils.nextflow_version import parse_nextflow_versions
 
 SYNTAX_PARSER_V2 = [{'name': 'NXF_SYNTAX_PARSER', 'value': 'v2'}]
+NEXTFLOW_VERSIONS_INPUT = 'tests/test_data/nextflow_versions_{}.json'
+
+
+def api_versions(execution_platform='aws'):
+    """NextflowVersions built from the PROD response of the versions endpoint."""
+    with open(NEXTFLOW_VERSIONS_INPUT.format(execution_platform)) as versions_file:
+        return parse_nextflow_versions(json.load(versions_file), execution_platform)
 
 
 class TestParseEnvironmentVariables:
@@ -70,7 +80,7 @@ class TestMergeEnvironmentVariables:
 class TestValidateEnvironmentVariables:
     """Tests for validate_environment_variables."""
 
-    @pytest.mark.parametrize('version', ['25.04.8', '25.10.4', 'latest'])
+    @pytest.mark.parametrize('version', ['25.04.8', '25.10.4', '26.04.6', 'latest'])
     @pytest.mark.parametrize('value', ['v1', 'v2'])
     def test_supported_version_and_value(self, version, value):
         validate_environment_variables([{'name': 'NXF_SYNTAX_PARSER', 'value': value}], version)
@@ -89,13 +99,13 @@ class TestValidateEnvironmentVariables:
 
     @pytest.mark.parametrize('version', ['22.10.8', '24.04.4'])
     def test_old_version_raises_with_supported_versions(self, version):
-        with pytest.raises(ValueError, match=f'requires Nextflow 25.04.0 or later, but the job uses '
-                                             f'Nextflow {version}. Use one of these Nextflow versions: '
-                                             '25.04.8, 25.10.4'):
+        with pytest.raises(ValueError, match=f'is not supported by Nextflow {version}, the version the '
+                                             'job uses. Use one of these Nextflow versions: '
+                                             '25.04.8, 25.10.4, 26.04.6.'):
             validate_environment_variables(SYNTAX_PARSER_V2, version)
 
     def test_version_note_is_included(self):
-        with pytest.raises(ValueError, match='24.04.4. It is the default. Use one of'):
+        with pytest.raises(ValueError, match='the version the job uses. It is the default. Use one of'):
             validate_environment_variables(SYNTAX_PARSER_V2, '24.04.4', version_note='It is the default.')
 
     def test_azure_explains_platform_limit(self):
@@ -121,10 +131,54 @@ class TestValidateEnvironmentVariables:
             validate_environment_variables(SYNTAX_PARSER_V2, '22.10.8', execution_platform='hpc')
 
     def test_unparsable_version_raises(self):
-        with pytest.raises(ValueError, match='requires Nextflow 25.04.0 or later'):
+        with pytest.raises(ValueError, match='is not supported by Nextflow None'):
             validate_environment_variables(SYNTAX_PARSER_V2, None)
 
     @pytest.mark.parametrize('workflow_type', ['wdl', 'docker'])
     def test_non_nextflow_workflow_raises(self, workflow_type):
         with pytest.raises(ValueError, match='only supported for Nextflow workflows'):
             validate_environment_variables(SYNTAX_PARSER_V2, '25.10.4', workflow_type=workflow_type)
+
+
+class TestValidateEnvironmentVariablesWithApiVersions:
+    """validate_environment_variables with the allowlist returned by the API."""
+
+    @pytest.mark.parametrize('version', ['25.04.8', '25.10.4', '26.04.6', 'latest'])
+    def test_supported_version(self, version):
+        validate_environment_variables(SYNTAX_PARSER_V2, version, nextflow_versions=api_versions())
+
+    @pytest.mark.parametrize('version', ['22.10.8', '24.04.4'])
+    def test_version_without_the_variable_lists_compatible_versions(self, version):
+        with pytest.raises(ValueError, match='Use one of these Nextflow versions: 25.04.8, 25.10.4, 26.04.6.'):
+            validate_environment_variables(SYNTAX_PARSER_V2, version, nextflow_versions=api_versions())
+
+    def test_unsupported_name_lists_api_names(self):
+        with pytest.raises(ValueError, match="'NXF_OTHER' is not supported. Supported environment "
+                                             "variables: NXF_SYNTAX_PARSER."):
+            validate_environment_variables([{'name': 'NXF_OTHER', 'value': 'x'}], '26.04.6',
+                                           nextflow_versions=api_versions())
+
+    def test_invalid_value_lists_api_values(self):
+        with pytest.raises(ValueError, match='Allowed values: v1, v2.'):
+            validate_environment_variables([{'name': 'NXF_SYNTAX_PARSER', 'value': 'v3'}], '26.04.6',
+                                           nextflow_versions=api_versions())
+
+    def test_new_variable_from_api_is_accepted(self):
+        """A variable the CLI doesn't know is accepted when the API allows it."""
+        content = {'nextflowVersions': [{'version': '27.04.0', 'environmentVariables': [
+            {'name': 'NXF_NEW', 'type': 'boolean'},
+            {'name': 'NXF_FREE', 'type': 'string'}]}]}
+        versions = parse_nextflow_versions(content, 'aws')
+        validate_environment_variables([{'name': 'NXF_NEW', 'value': 'true'},
+                                        {'name': 'NXF_FREE', 'value': 'anything'}], '27.04.0',
+                                       nextflow_versions=versions)
+        with pytest.raises(ValueError, match='Allowed values: true, false.'):
+            validate_environment_variables([{'name': 'NXF_NEW', 'value': 'yes'}], '27.04.0',
+                                           nextflow_versions=versions)
+
+    @pytest.mark.parametrize('platform, platform_versions', [('azure', '22.11.1-edge'), ('hpc', '22.10.8')])
+    def test_platform_without_the_variable(self, platform, platform_versions):
+        with pytest.raises(ValueError, match=f'{platform} execution platform only supports Nextflow '
+                                             f'{platform_versions}, which doesn\'t accept it'):
+            validate_environment_variables(SYNTAX_PARSER_V2, platform_versions, execution_platform=platform,
+                                           nextflow_versions=api_versions(platform))

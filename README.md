@@ -717,8 +717,20 @@ The default Nextflow version is automatically selected based on your workflow ty
 You can override the default by using the `--nextflow-version` parameter:
 
 ```bash
-cloudos job run --profile my_profile --workflow-name rnatoy --job-config cloudos_cli/examples/rnatoy.config --nextflow-version 25.04.8 --resumable
+cloudos job run --profile my_profile --workflow-name rnatoy --job-config cloudos_cli/examples/rnatoy.config --nextflow-version 26.04.6 --resumable
 ```
+
+The supported versions aren't fixed in the CLI: before submitting, `job run`, `job clone` and `job resume` get them from Lifebit Platform (`GET /api/v1/jobs/nextflow/versions`) for the execution platform, so a version added to Lifebit Platform can be used without updating the CLI. At the time of writing they are:
+
+| Execution platform | Supported versions |
+|---|---|
+| AWS | `22.10.8`, `24.04.4`, `25.04.8`, `25.10.4`, `26.04.6` |
+| Azure | `22.11.1-edge` |
+| HPC | `22.10.8` |
+
+Use `--nextflow-version latest` to run the newest version Lifebit Platform supports on the execution platform (`26.04.6` on AWS at the time of writing). An unsupported version stops with an error that lists the supported ones. Lifebit Platform Workflows always run with `22.10.8` (`22.11.1-edge` on Azure), even with `--nextflow-version latest`.
+
+If the versions can't be fetched (e.g. a network error or a Lifebit Platform without this endpoint), the CLI shows a warning and uses the list built into it, which may lag behind Lifebit Platform.
 
 > [!NOTE]
 > **Azure Platform Behavior**: If you specify a Nextflow version not supported by Azure (anything other than 22.11.1-edge), CloudOS CLI will display a warning and automatically use 22.11.1-edge instead. Your job will proceed without error.
@@ -727,11 +739,11 @@ cloudos job run --profile my_profile --workflow-name rnatoy --job-config cloudos
 
 Use `--environment-variable NAME=VALUE` to export a Nextflow runtime environment variable in the job's head node before `nextflow run`. Unlike `--parameter`, these are real environment variables that Nextflow reads at startup. You can use the option several times.
 
-Only Nextflow workflows support environment variables, and only the following ones:
+Only Nextflow workflows support environment variables, and only the ones the job's Nextflow version accepts. The CLI gets this allowlist from Lifebit Platform together with the supported versions; at the time of writing it is:
 
 | Variable | Allowed values | Requires |
 |---|---|---|
-| `NXF_SYNTAX_PARSER` | `v1` (legacy parser), `v2` (strict syntax parser) | Nextflow 25.04.0 or later (`--nextflow-version 25.04.8` or `25.10.4`) |
+| `NXF_SYNTAX_PARSER` | `v1` (legacy parser), `v2` (strict syntax parser) | `--nextflow-version` `25.04.8`, `25.10.4` or `26.04.6` |
 
 For example, to run a pipeline written in the Nextflow strict syntax:
 
@@ -739,7 +751,7 @@ For example, to run a pipeline written in the Nextflow strict syntax:
 cloudos job run --profile my_profile --workflow-name my-strict-pipeline --nextflow-version 25.10.4 --environment-variable NXF_SYNTAX_PARSER=v2
 ```
 
-The CLI checks the variables before submitting the job and stops with an error if a name is not supported, a value is not allowed or the Nextflow version is too old. In practice:
+The CLI checks the variables before submitting the job and stops with an error if a name is not supported, a value is not allowed or the Nextflow version doesn't accept the variable. In practice:
 
 - Set `--nextflow-version` to 25.04.8 or later. User-imported workflows default to 24.04.4, so without `--nextflow-version` the job is rejected.
 - Azure (22.11.1-edge only), HPC (22.10.8 only) and Lifebit Platform Workflows (22.10.8) can't use `NXF_SYNTAX_PARSER`.
@@ -1121,7 +1133,7 @@ cloudos job resume \
 - `--cost-limit`: Set a new cost limit (use -1 for no limit)
 - `--instance-type`: Change the master instance type
 - `--job-name`: Assign a custom name to the cloned/resumed job
-- `--nextflow-version`: Use a different Nextflow version
+- `--nextflow-version`: Use a different Nextflow version, or `latest` for the newest one Lifebit Platform supports on the job's execution platform
 - `--environment-variable`: Override or add a Nextflow runtime environment variable, e.g. `--environment-variable NXF_SYNTAX_PARSER=v2` (can be used multiple times, see [Nextflow Runtime Environment Variables](#submit-a-job))
 - `--git-branch`: Switch to a different git branch
 - `--nextflow-profile`: Change the Nextflow profile
@@ -1134,7 +1146,7 @@ cloudos job resume \
 > Parameters can be overridden or new ones can be added using `-p` option
 
 > [!NOTE]
-> Cloned and resumed jobs keep the environment variables of the original job. If you change `--nextflow-version` to a version that doesn't support one of them (e.g. `NXF_SYNTAX_PARSER` with a version below 25.04.0), the command stops with an error before submitting the job.
+> Cloned and resumed jobs keep the environment variables of the original job. If you change `--nextflow-version` to a version that doesn't support one of them (e.g. `NXF_SYNTAX_PARSER` with 24.04.4), the command stops with an error before submitting the job.
 
 #### Abort Jobs
 
@@ -3241,7 +3253,9 @@ j_id = j.send_job(job_config,
 ```
 
 `send_job` raises a `ValueError` and does not submit the job if a variable is not supported,
-its value is not allowed or the Nextflow version is too old.
+its value is not allowed or the Nextflow version doesn't accept it. The allowlist is fetched
+from Lifebit Platform; to avoid the request, pass the versions you already have with
+`nextflow_versions=` (see `cloudos_cli.utils.nextflow_version.fetch_nextflow_versions`).
 
 To check the status:
 

@@ -18,6 +18,7 @@ from cloudos_cli.utils.environment_variables import (
     merge_environment_variables,
     validate_environment_variables
 )
+from cloudos_cli.utils.nextflow_version import fetch_nextflow_versions, resolve_nextflow_version
 import os
 import click
 from datetime import datetime
@@ -489,7 +490,8 @@ class Job(Cloudos):
                                  command,
                                  cpus,
                                  memory,
-                                 environment_variable=None):
+                                 environment_variable=None,
+                                 nextflow_versions=None):
         """Converts a job config file into a json formatted dict.
 
         Parameters
@@ -577,6 +579,9 @@ class Job(Cloudos):
         environment_variable : tuple, optional
             Nextflow runtime environment variables to export before `nextflow run`, in the
             form ('NXF_SYNTAX_PARSER=v2',). Only supported for Nextflow workflows.
+        nextflow_versions : NextflowVersions, optional
+            The Nextflow versions supported on the execution platform, used to check the
+            environment variables. When None, the versions built into the CLI are used.
 
         Returns
         -------
@@ -587,7 +592,8 @@ class Job(Cloudos):
         validate_environment_variables(environment_variables, nextflow_version,
                                        workflow_type=workflow_type,
                                        execution_platform=execution_platform,
-                                       is_module=is_module)
+                                       is_module=is_module,
+                                       nextflow_versions=nextflow_versions)
         workflow_params = []
         if workflow_type == 'wdl':
             # This is required as non-resumable jobs fails always using WDL workflows.
@@ -747,7 +753,8 @@ class Job(Cloudos):
                  command=None,
                  cpus=1,
                  memory=4,
-                 environment_variable=()):
+                 environment_variable=(),
+                 nextflow_versions=None):
         """Send a job to Lifebit Platform.
 
         Parameters
@@ -834,6 +841,10 @@ class Job(Cloudos):
             form ('NXF_SYNTAX_PARSER=v2',). Only supported for Nextflow workflows. Each name
             must be supported for the selected nextflow_version, otherwise a ValueError is
             raised and the job is not submitted.
+        nextflow_versions : NextflowVersions, optional
+            The Nextflow versions supported on the execution platform, as returned by
+            cloudos_cli.utils.nextflow_version.fetch_nextflow_versions. When None and
+            environment variables are given, they are fetched from Lifebit Platform.
 
         Returns
         -------
@@ -850,6 +861,11 @@ class Job(Cloudos):
             "Content-type": "application/json",
             "apikey": apikey
         }
+        if (environment_variable and nextflow_versions is None and workflow_type == 'nextflow'
+                and not is_module):
+            nextflow_versions = fetch_nextflow_versions(self, workspace_id=workspace_id,
+                                                        execution_platform=execution_platform,
+                                                        verify=verify)
         params = self.convert_nextflow_to_json(job_config,
                                                params_file,
                                                parameter,
@@ -885,7 +901,8 @@ class Job(Cloudos):
                                                command=command,
                                                cpus=cpus,
                                                memory=memory,
-                                               environment_variable=environment_variable)
+                                               environment_variable=environment_variable,
+                                               nextflow_versions=nextflow_versions)
         r = retry_requests_post("{}/api/v2/jobs?teamId={}".format(cloudos_url,
                                                                   workspace_id),
                                 data=json.dumps(params), headers=headers, verify=verify)
@@ -1414,8 +1431,18 @@ class Job(Cloudos):
             cloned_payload['masterInstance']['requestedInstance']['type'] = master_instance
 
         # Override nextflow version if provided (only for non-docker workflows)
+        execution_platform = cloned_payload.get('executionPlatform', 'aws')
+        nextflow_versions = None
         if nextflow_version and 'nextflowVersion' in cloned_payload:
-            cloned_payload['nextflowVersion'] = nextflow_version
+            nextflow_versions = fetch_nextflow_versions(self, workspace_id=self.workspace_id,
+                                                        execution_platform=execution_platform,
+                                                        verify=verify)
+            cloned_payload['nextflowVersion'] = resolve_nextflow_version(
+                nextflow_version=nextflow_version,
+                execution_platform=execution_platform,
+                is_module=False,
+                nextflow_versions=nextflow_versions
+            )
         elif nextflow_version and cloned_payload['executionPlatform'] == 'azure' and\
             nextflow_version not in ['22.11.1-edge', 'latest']:
             print("Azure workspace only uses Nextflow version 22.11.1-edge, option '--nextflow-version' is ignored.\n")
@@ -1495,10 +1522,15 @@ class Job(Cloudos):
                 workflow_type = 'wdl'
             else:
                 workflow_type = 'nextflow'
+            if nextflow_versions is None and workflow_type == 'nextflow':
+                nextflow_versions = fetch_nextflow_versions(
+                    self, workspace_id=self.workspace_id,
+                    execution_platform=execution_platform, verify=verify)
             validate_environment_variables(environment_variables,
                                            cloned_payload.get('nextflowVersion'),
                                            workflow_type=workflow_type,
-                                           execution_platform=cloned_payload.get('executionPlatform', 'aws'))
+                                           execution_platform=execution_platform,
+                                           nextflow_versions=nextflow_versions)
             cloned_payload['environmentVariables'] = environment_variables
 
         # Handle job queue override

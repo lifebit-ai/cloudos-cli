@@ -8,6 +8,7 @@ import json
 import mock
 import pytest
 import responses
+import rich_click as click
 from cloudos_cli.jobs import Job
 from tests.functions_for_pytest import load_json_file
 
@@ -25,6 +26,7 @@ JOB_PAYLOAD_INPUT = 'tests/test_data/job_request_payload.json'
 JOB_DETAILS_INPUT = 'tests/test_data/get_job_details.json'
 SEND_JOB_RESPONSE = 'tests/test_data/send_job.json'
 CLONE_RESPONSE_INPUT = 'tests/test_data/clone_job_response.json'
+NEXTFLOW_VERSIONS_INPUT = 'tests/test_data/nextflow_versions_{}.json'
 
 
 def make_job():
@@ -41,6 +43,20 @@ def sent_payload():
     return json.loads(posts[0].request.body)
 
 
+def add_nextflow_versions(execution_platform='aws'):
+    """Register GET /api/v1/jobs/nextflow/versions with the PROD response of the platform."""
+    responses.add(responses.GET,
+                  url=(f'{CLOUDOS_URL}/api/v1/jobs/nextflow/versions'
+                       f'?executionPlatform={execution_platform}&teamId={WORKSPACE_ID}'),
+                  body=load_json_file(NEXTFLOW_VERSIONS_INPUT.format(execution_platform)),
+                  status=200)
+
+
+def posts():
+    """The POST requests made (job submissions)."""
+    return [call for call in responses.calls if call.request.method == 'POST']
+
+
 def add_job_post(body_file=SEND_JOB_RESPONSE):
     responses.add(responses.POST, url=JOBS_URL, body=load_json_file(body_file), status=200)
 
@@ -50,6 +66,7 @@ def add_source_job(payload_overrides=None):
     payload.update(payload_overrides or {})
     responses.add(responses.GET, url=PAYLOAD_URL, body=json.dumps(payload), status=200)
     responses.add(responses.GET, url=JOB_URL, body=load_json_file(JOB_DETAILS_INPUT), status=200)
+    add_nextflow_versions(payload.get('executionPlatform', 'aws'))
 
 
 # --- send_job ---------------------------------------------------------------
@@ -59,10 +76,39 @@ def add_source_job(payload_overrides=None):
 @pytest.mark.parametrize('value', ['v1', 'v2'])
 def test_send_job_with_syntax_parser(value):
     """A supported variable on a supported version is sent as environmentVariables."""
+    add_nextflow_versions()
     add_job_post()
     make_job().send_job(job_config=JOB_CONFIG, nextflow_version='25.10.4',
                         environment_variable=(f'NXF_SYNTAX_PARSER={value}',))
     assert sent_payload()['environmentVariables'] == [{'name': 'NXF_SYNTAX_PARSER', 'value': value}]
+
+
+@mock.patch('cloudos_cli.clos', mock.MagicMock())
+@responses.activate
+def test_send_job_with_syntax_parser_on_nextflow_26():
+    """Nextflow 26.04.6, returned by the API, accepts the variable."""
+    add_nextflow_versions()
+    add_job_post()
+    make_job().send_job(job_config=JOB_CONFIG, nextflow_version='26.04.6',
+                        environment_variable=('NXF_SYNTAX_PARSER=v2',))
+    payload = sent_payload()
+    assert payload['nextflowVersion'] == '26.04.6'
+    assert payload['environmentVariables'] == [{'name': 'NXF_SYNTAX_PARSER', 'value': 'v2'}]
+
+
+@mock.patch('cloudos_cli.clos', mock.MagicMock())
+@responses.activate
+def test_send_job_with_variable_falls_back_when_versions_api_fails(capsys):
+    """If the versions endpoint fails, the built-in allowlist is used and the job is sent."""
+    responses.add(responses.GET,
+                  url=(f'{CLOUDOS_URL}/api/v1/jobs/nextflow/versions'
+                       f'?executionPlatform=aws&teamId={WORKSPACE_ID}'),
+                  json={'message': 'Not found'}, status=404)
+    add_job_post()
+    make_job().send_job(job_config=JOB_CONFIG, nextflow_version='26.04.6',
+                        environment_variable=('NXF_SYNTAX_PARSER=v2',))
+    assert sent_payload()['environmentVariables'] == [{'name': 'NXF_SYNTAX_PARSER', 'value': 'v2'}]
+    assert 'could not get the supported Nextflow versions' in capsys.readouterr().out
 
 
 @mock.patch('cloudos_cli.clos', mock.MagicMock())
@@ -77,16 +123,17 @@ def test_send_job_without_environment_variables_has_no_field():
 @mock.patch('cloudos_cli.clos', mock.MagicMock())
 @responses.activate
 @pytest.mark.parametrize('env_var, nextflow_version, error', [
-    ('NXF_SYNTAX_PARSER=v2', '24.04.4', 'requires Nextflow 25.04.0 or later'),
+    ('NXF_SYNTAX_PARSER=v2', '24.04.4', 'is not supported by Nextflow 24.04.4'),
     ('NXF_OTHER=v2', '25.10.4', "'NXF_OTHER' is not supported"),
     ('NXF_SYNTAX_PARSER=v3', '25.10.4', 'Allowed values: v1, v2'),
 ])
 def test_send_job_rejects_without_submitting(env_var, nextflow_version, error):
     """Unsupported version, name or value raise a clear error and nothing is submitted."""
+    add_nextflow_versions()
     with pytest.raises(ValueError, match=error):
         make_job().send_job(job_config=JOB_CONFIG, nextflow_version=nextflow_version,
                             environment_variable=(env_var,))
-    assert len(responses.calls) == 0
+    assert not posts()
 
 
 @mock.patch('cloudos_cli.clos', mock.MagicMock())
@@ -98,10 +145,11 @@ def test_send_job_rejects_without_submitting(env_var, nextflow_version, error):
 ])
 def test_send_job_rejects_unsupported_target_even_with_recent_version(kwargs, error):
     """Platform Workflows, Azure and HPC are rejected in the SDK too, whatever version is passed."""
+    add_nextflow_versions(kwargs.get('execution_platform', 'aws'))
     with pytest.raises(ValueError, match=error):
         make_job().send_job(job_config=JOB_CONFIG, nextflow_version='25.10.4',
                             environment_variable=('NXF_SYNTAX_PARSER=v2',), **kwargs)
-    assert len(responses.calls) == 0
+    assert not posts()
 
 
 # --- clone / resume ---------------------------------------------------------
@@ -148,7 +196,7 @@ def test_clone_adds_environment_variable_with_new_version():
 def test_clone_rejects_variable_on_original_old_version():
     """Adding a variable to a job that ran on an unsupported version fails without submitting."""
     add_source_job()  # original job: Nextflow 22.10.8
-    with pytest.raises(ValueError, match='uses Nextflow 22.10.8'):
+    with pytest.raises(ValueError, match='not supported by Nextflow 22.10.8'):
         make_job().clone_or_resume_job(source_job_id=SOURCE_JOB_ID, mode='clone',
                                        environment_variable=('NXF_SYNTAX_PARSER=v2',))
     assert not [call for call in responses.calls if call.request.method == 'POST']
@@ -160,7 +208,7 @@ def test_clone_rejects_inherited_variable_on_downgraded_version():
     """Downgrading the version of a job that has a variable fails without submitting."""
     add_source_job({'nextflowVersion': '25.10.4',
                     'environmentVariables': [{'name': 'NXF_SYNTAX_PARSER', 'value': 'v2'}]})
-    with pytest.raises(ValueError, match='uses Nextflow 24.04.4'):
+    with pytest.raises(ValueError, match='not supported by Nextflow 24.04.4'):
         make_job().clone_or_resume_job(source_job_id=SOURCE_JOB_ID, mode='clone', nextflow_version='24.04.4')
     assert not [call for call in responses.calls if call.request.method == 'POST']
 
@@ -174,6 +222,31 @@ def test_clone_rejects_variable_on_azure_job_with_recent_version():
         make_job().clone_or_resume_job(source_job_id=SOURCE_JOB_ID, mode='clone', nextflow_version='25.10.4',
                                        environment_variable=('NXF_SYNTAX_PARSER=v2',))
     assert not [call for call in responses.calls if call.request.method == 'POST']
+
+
+@mock.patch('cloudos_cli.clos', mock.MagicMock())
+@responses.activate
+@pytest.mark.parametrize('mode', ['clone', 'resume'])
+@pytest.mark.parametrize('nextflow_version', ['latest', '26.04.6'])
+def test_clone_resume_with_latest_uses_newest_api_version(mode, nextflow_version):
+    """'latest' is resolved to the newest version the API returns before the job is sent."""
+    add_source_job()  # original job: Nextflow 22.10.8
+    add_job_post(CLONE_RESPONSE_INPUT)
+    make_job().clone_or_resume_job(source_job_id=SOURCE_JOB_ID, mode=mode,
+                                   nextflow_version=nextflow_version)
+    assert sent_payload()['nextflowVersion'] == '26.04.6'
+
+
+@mock.patch('cloudos_cli.clos', mock.MagicMock())
+@responses.activate
+def test_clone_rejects_unsupported_nextflow_version():
+    """A version the API doesn't list fails without submitting, listing the supported ones."""
+    add_source_job()
+    with pytest.raises(click.BadParameter, match='Supported versions are: 22.10.8, 24.04.4, '
+                                                 '25.04.8, 25.10.4, 26.04.6'):
+        make_job().clone_or_resume_job(source_job_id=SOURCE_JOB_ID, mode='clone',
+                                       nextflow_version='99.0.0')
+    assert not posts()
 
 
 @mock.patch('cloudos_cli.clos', mock.MagicMock())

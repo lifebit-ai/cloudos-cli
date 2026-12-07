@@ -12,7 +12,7 @@ from cloudos_cli.utils.requests import retry_requests_get, retry_requests_post, 
 import pandas as pd
 from cloudos_cli.utils.last_wf import youngest_workflow_id_by_name
 from datetime import datetime, timezone
-from cloudos_cli.constants import JOB_COMPLETED, JOB_FAILED, JOB_ABORTED
+from cloudos_cli.constants import JOB_COMPLETED, JOB_FAILED, JOB_ABORTED, NEXTFLOW_VERSIONS_ENDPOINT
 
 @dataclass
 class Cloudos:
@@ -1581,6 +1581,48 @@ class Cloudos:
                     present_columns.append(column)
             df = df_full.loc[:, present_columns]
         return df
+
+    def get_nextflow_versions(
+        self,
+        workspace_id: str,
+        execution_platform: str,
+        verify: bool | str = True
+    ) -> dict:
+        """Get the Nextflow versions Lifebit Platform supports on an execution platform.
+
+        Parameters:
+        -----------
+        workspace_id: string
+            The Lifebit Platform workspace id.
+        execution_platform: string
+            The execution platform: 'aws', 'azure' or 'hpc'.
+        verify: boolean or string
+            Whether to use SSL verification or not. Alternatively, if
+            a string is passed, it will be interpreted as the path to
+            the SSL certificate file.
+
+        Returns:
+        --------
+            The server response: {'defaultVersion': ..., 'nextflowVersions': [{'version': ...,
+            'environmentVariables': [...]}, ...]}.
+
+        Raises:
+        -------
+            BadRequestException: If the server returns a status of 400 or more.
+        """
+        headers = {
+            "Content-type": "application/json",
+            "apikey": self.apikey
+        }
+        url = (f"{self.cloudos_url}/{NEXTFLOW_VERSIONS_ENDPOINT}"
+               f"?executionPlatform={execution_platform}&teamId={workspace_id}")
+        response = retry_requests_get(url, headers=headers, verify=verify)
+        if response.status_code >= 400:
+            raise BadRequestException(response)
+        try:
+            return response.json()
+        except requests.exceptions.JSONDecodeError as exc:
+            raise ValueError('the response is not JSON') from exc
 
     def detect_workflow(self, workflow_name, workspace_id, verify=True, last=False):
         """Detects workflow type: nextflow or wdl.

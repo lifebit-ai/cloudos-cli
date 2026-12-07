@@ -11,7 +11,7 @@ from cloudos_cli.clos import Cloudos
 from cloudos_cli.utils.errors import BadRequestException
 from cloudos_cli.utils.resources import ssl_selector
 from cloudos_cli.utils.details import create_job_details, create_job_list_table
-from cloudos_cli.utils.nextflow_version import resolve_nextflow_version
+from cloudos_cli.utils.nextflow_version import fetch_nextflow_versions, resolve_nextflow_version
 from cloudos_cli.utils.environment_variables import parse_environment_variables, validate_environment_variables
 from cloudos_cli.cost.cost import CostViewer
 from cloudos_cli.related_analyses.related_analyses import related_analyses
@@ -88,9 +88,10 @@ def job():
               help=('A comma separated string indicating the nextflow profile/s ' +
                     'to use with your job.'))
 @click.option('--nextflow-version',
-              help=('Nextflow version to use when executing the workflow in Lifebit Platform. ' +
+              help=('Nextflow version to use when executing the workflow in Lifebit Platform, ' +
+                    'e.g. 26.04.6, or \'latest\' for the newest one. The supported versions are ' +
+                    'fetched from Lifebit Platform for the execution platform. ' +
                     'Defaults to 22.10.8 for Platform Workflows or 24.04.4 for user-imported Workflows.'),
-              type=click.Choice(['22.10.8', '24.04.4', '25.04.8', '25.10.4', '22.11.1-edge', 'latest']),
               default=None)
 @click.option('--environment-variable',
               multiple=True,
@@ -297,14 +298,20 @@ def run(ctx,
     workflow_type = cl.detect_workflow(workflow_name, workspace_id, verify_ssl, last)
     is_module = cl.is_module(workflow_name, workspace_id, verify_ssl, last)
     
-    # Resolve and validate Nextflow version
+    # Resolve and validate Nextflow version against the versions Lifebit Platform supports
+    nextflow_versions = None
+    if workflow_type != 'docker':
+        nextflow_versions = fetch_nextflow_versions(cl, workspace_id=workspace_id,
+                                                    execution_platform=execution_platform,
+                                                    verify=verify_ssl)
     requested_nextflow_version = nextflow_version
     nextflow_version = resolve_nextflow_version(
         nextflow_version=nextflow_version,
         execution_platform=execution_platform,
         is_module=is_module,
         workflow_name=workflow_name,
-        verbose=verbose
+        verbose=verbose,
+        nextflow_versions=nextflow_versions
     )
 
     # Validate environment variables before submitting anything
@@ -319,7 +326,8 @@ def run(ctx,
     validate_environment_variables(environment_variables, nextflow_version,
                                    workflow_type=workflow_type,
                                    execution_platform=execution_platform,
-                                   version_note=version_note)
+                                   version_note=version_note,
+                                   nextflow_versions=nextflow_versions)
 
     if execution_platform == 'hpc' and workflow_type == 'wdl':
         raise ValueError(f'The workflow {workflow_name} is a WDL workflow. ' +
@@ -434,7 +442,8 @@ def run(ctx,
                       accelerate_saving_results=accelerate_saving_results,
                       docker_login=docker_login,
                       verify=verify_ssl,
-                      environment_variable=environment_variable)
+                      environment_variable=environment_variable,
+                      nextflow_versions=nextflow_versions)
     print(f'\tYour assigned job id is: {j_id}\n')
     j_url = f'{cloudos_url}/app/advanced-analytics/analyses/{j_id}'
     if wait_completion:
@@ -1730,8 +1739,9 @@ def archive_unarchive_jobs(ctx,
               help=('A comma separated string indicating the nextflow profile/s ' +
                     'to use with your job.'))
 @click.option('--nextflow-version',
-              help=('Nextflow version to use when executing the workflow in Lifebit Platform.'),
-              type=click.Choice(['22.10.8', '24.04.4', '25.04.8', '25.10.4', '22.11.1-edge', 'latest']))
+              help=('Nextflow version to use when executing the workflow in Lifebit Platform, ' +
+                    'e.g. 26.04.6, or \'latest\' for the newest one. The supported versions are ' +
+                    'fetched from Lifebit Platform for the execution platform of the job.'))
 @click.option('--environment-variable',
               multiple=True,
               help=('A Nextflow runtime environment variable to export before `nextflow run`, ' +

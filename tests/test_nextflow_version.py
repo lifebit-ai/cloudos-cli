@@ -1,9 +1,21 @@
 """Tests for Nextflow version resolution utilities."""
 
+import json
+
 import pytest
+import requests
+import responses
 import rich_click as click
-from unittest.mock import patch
-from cloudos_cli.utils.nextflow_version import resolve_nextflow_version
+from unittest.mock import MagicMock, patch
+from cloudos_cli.clos import Cloudos
+from cloudos_cli.utils.errors import BadRequestException
+from cloudos_cli.utils.nextflow_version import (
+    built_in_nextflow_versions,
+    fetch_nextflow_versions,
+    parse_nextflow_versions,
+    resolve_nextflow_version,
+    version_tuple
+)
 from cloudos_cli.constants import (
     AWS_NEXTFLOW_LATEST,
     AZURE_NEXTFLOW_LATEST,
@@ -12,6 +24,18 @@ from cloudos_cli.constants import (
     USER_WORKFLOW_NEXTFLOW_VERSION,
     AWS_NEXTFLOW_VERSIONS
 )
+
+NEXTFLOW_VERSIONS_INPUT = 'tests/test_data/nextflow_versions_{}.json'
+
+
+def api_response(execution_platform='aws'):
+    """The PROD response of GET /api/v1/jobs/nextflow/versions."""
+    with open(NEXTFLOW_VERSIONS_INPUT.format(execution_platform)) as versions_file:
+        return json.load(versions_file)
+
+
+def api_versions(execution_platform='aws'):
+    return parse_nextflow_versions(api_response(execution_platform), execution_platform)
 
 
 class TestResolveNextflowVersion:
@@ -175,3 +199,121 @@ class TestResolveNextflowVersion:
             # Should not have any warnings
             mock_secho.assert_not_called()
 
+
+class TestNextflowVersionsFromApi:
+    """Parsing the versions endpoint and resolving versions against it."""
+
+    def test_parse_api_response(self):
+        versions = api_versions()
+        assert versions.from_api
+        assert versions.default_version == '22.10.8'
+        assert versions.names == ['22.10.8', '24.04.4', '25.04.8', '25.10.4', '26.04.6']
+        assert versions.get('26.04.6').environment_variables == {'NXF_SYNTAX_PARSER': ('v1', 'v2')}
+        assert versions.get('24.04.4').environment_variables == {}
+        assert versions.get('99.0.0') is None
+
+    @pytest.mark.parametrize('platform, latest', [('aws', '26.04.6'), ('azure', '22.11.1-edge'),
+                                                  ('hpc', '22.10.8')])
+    def test_latest_is_highest_api_version(self, platform, latest):
+        assert api_versions(platform).latest == latest
+
+    def test_latest_compares_versions_numerically(self):
+        content = {'nextflowVersions': [{'version': '9.10.0'}, {'version': '27.1.0'},
+                                        {'version': '27.10.0'}, {'version': 'not-a-version'}]}
+        assert parse_nextflow_versions(content, 'aws').latest == '27.10.0'
+
+    def test_response_without_environment_variables_uses_built_in_allowlist(self):
+        """Older API versions don't return environmentVariables."""
+        content = {'nextflowVersions': [{'version': '24.04.4'}, {'version': '25.10.4'}]}
+        versions = parse_nextflow_versions(content, 'aws')
+        assert versions.get('24.04.4').environment_variables == {}
+        assert versions.get('25.10.4').environment_variables == {'NXF_SYNTAX_PARSER': ('v1', 'v2')}
+
+    @pytest.mark.parametrize('content', [{}, {'nextflowVersions': []}, [], None])
+    def test_empty_response_raises(self, content):
+        with pytest.raises(ValueError, match='no Nextflow versions'):
+            parse_nextflow_versions(content, 'aws')
+
+    def test_version_tuple_ignores_suffix(self):
+        assert version_tuple('22.11.1-edge') == (22, 11, 1)
+        assert version_tuple('latest') is None
+
+    @pytest.mark.parametrize('platform', ['aws', 'azure', 'hpc'])
+    def test_built_in_versions_match_constants(self, platform):
+        versions = built_in_nextflow_versions(platform)
+        assert not versions.from_api
+        assert versions.names == api_versions(platform).names
+
+    def test_fetch_returns_api_versions(self):
+        cloudos = MagicMock()
+        cloudos.get_nextflow_versions.return_value = api_response()
+        versions = fetch_nextflow_versions(cloudos, workspace_id='ws', execution_platform='aws',
+                                           verify=False)
+        cloudos.get_nextflow_versions.assert_called_once_with('ws', 'aws', verify=False)
+        assert versions.from_api
+        assert versions.latest == '26.04.6'
+
+    @pytest.mark.parametrize('error', [
+        requests.exceptions.ConnectionError('refused'),
+        requests.exceptions.RetryError('too many 500 error responses'),
+        BadRequestException(MagicMock(status_code=404, json=MagicMock(return_value={'message': 'Not found'}))),
+        ValueError('the response has no Nextflow versions'),
+    ])
+    def test_fetch_falls_back_to_built_in_versions_with_warning(self, error):
+        cloudos = MagicMock()
+        cloudos.get_nextflow_versions.side_effect = error
+        with patch('cloudos_cli.utils.nextflow_version.click.secho') as mock_secho:
+            versions = fetch_nextflow_versions(cloudos, workspace_id='ws', execution_platform='aws')
+        assert not versions.from_api
+        assert versions.names == AWS_NEXTFLOW_VERSIONS
+        assert 'could not get the supported Nextflow versions' in mock_secho.call_args[0][0]
+
+    @pytest.mark.parametrize('version', ['26.04.6', 'latest'])
+    def test_resolve_accepts_api_version(self, version):
+        result = resolve_nextflow_version(nextflow_version=version, execution_platform='aws',
+                                          is_module=False, nextflow_versions=api_versions())
+        assert result == '26.04.6'
+
+    def test_resolve_accepts_new_api_version_unknown_to_cli(self):
+        """A version added to the API later works without a CLI release."""
+        content = api_response()
+        content['nextflowVersions'].append({'version': '27.04.0', 'environmentVariables': []})
+        versions = parse_nextflow_versions(content, 'aws')
+        for requested in ('27.04.0', 'latest'):
+            assert resolve_nextflow_version(nextflow_version=requested, execution_platform='aws',
+                                            is_module=False, nextflow_versions=versions) == '27.04.0'
+
+    def test_resolve_rejects_version_missing_from_api(self):
+        with pytest.raises(click.BadParameter, match="Supported versions are: 22.10.8, 24.04.4, 25.04.8, "
+                                                     "25.10.4, 26.04.6, or 'latest'"):
+            resolve_nextflow_version(nextflow_version='25.10.3', execution_platform='aws',
+                                     is_module=False, nextflow_versions=api_versions())
+
+    def test_resolve_latest_platform_workflow_keeps_fixed_version(self):
+        with patch('cloudos_cli.utils.nextflow_version.click.secho') as mock_secho:
+            result = resolve_nextflow_version(nextflow_version='latest', execution_platform='aws',
+                                              is_module=True, workflow_name='wf',
+                                              nextflow_versions=api_versions())
+        assert result == PLATFORM_WORKFLOW_NEXTFLOW_VERSION
+        assert "'wf' is a Lifebit Platform Workflow" in mock_secho.call_args[0][0]
+        assert '26.04.6 can\'t be used' in mock_secho.call_args[0][0]
+
+    @pytest.mark.parametrize('platform, expected', [('azure', '22.11.1-edge'), ('hpc', '22.10.8')])
+    def test_resolve_default_uses_api_default_on_fixed_platforms(self, platform, expected):
+        result = resolve_nextflow_version(nextflow_version=None, execution_platform=platform,
+                                          is_module=False, nextflow_versions=api_versions(platform))
+        assert result == expected
+
+    def test_get_nextflow_versions_non_json_response_falls_back(self):
+        """A Lifebit Platform without the endpoint may answer with an HTML page."""
+        cloudos = Cloudos('http://cloudos.lifebit.ai', 'key', None)
+        with responses.RequestsMock() as rsps:
+            rsps.add(responses.GET,
+                     'http://cloudos.lifebit.ai/api/v1/jobs/nextflow/versions'
+                     '?executionPlatform=aws&teamId=ws',
+                     body='<html></html>', status=200)
+            with patch('cloudos_cli.utils.nextflow_version.click.secho') as mock_secho:
+                versions = fetch_nextflow_versions(cloudos, workspace_id='ws',
+                                                   execution_platform='aws')
+        assert not versions.from_api
+        assert 'the response is not JSON' in mock_secho.call_args[0][0]
