@@ -143,7 +143,7 @@ def _parse_allowed_values(definition: dict) -> AllowedValues:
     if definition.get('type') == 'boolean':
         return BOOLEAN_VALUES
     allowed_values = definition.get('allowedValues')
-    if not allowed_values:
+    if allowed_values is None or allowed_values == []:
         return None
     if (not isinstance(allowed_values, list)
             or not all(isinstance(value, str) for value in allowed_values)):
@@ -256,6 +256,9 @@ def _default_nextflow_version(
         version, label = PLATFORM_WORKFLOW_NEXTFLOW_VERSION, 'Platform Workflow'
     else:
         version, label = USER_WORKFLOW_NEXTFLOW_VERSION, 'user-imported workflow'
+        if nextflow_versions.get(version) is None:
+            # Lifebit Platform no longer supports the CLI default
+            version = nextflow_versions.default_version or nextflow_versions.latest
     if verbose:
         print(f'\t...Using default Nextflow version {version} for {label}')
     return version

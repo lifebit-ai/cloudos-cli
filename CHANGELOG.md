@@ -18,6 +18,7 @@
 - `job clone` and `job resume` of a Lifebit Platform Workflow job now keep its fixed Nextflow version (22.10.8, or 22.11.1-edge on Azure) and reject `--environment-variable`, as `job run` does
 - The request for the supported Nextflow versions has a timeout (10 s to connect, 30 s to read, 2 retries), so a server that doesn't answer leads to the built-in list instead of a hang
 - A non-JSON response, an entry without a valid `version`, or an invalid `allowedValues` or `defaultVersion` from the versions endpoint leads to the built-in list instead of an error
+- Without `--nextflow-version`, user-imported workflows on AWS keep using 24.04.4 while Lifebit Platform supports it, and its default version otherwise
 - When a Lifebit Platform Workflow runs with its fixed Nextflow version (22.10.8, or 22.11.1-edge on Azure) instead of the requested one, the warning now shows the requested version
 
 ## v2.101.1 (2026-12-01)

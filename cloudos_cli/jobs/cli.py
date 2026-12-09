@@ -300,7 +300,7 @@ def run(ctx,
     
     # Resolve and validate Nextflow version against the versions Lifebit Platform supports
     nextflow_versions = None
-    if workflow_type != 'docker':
+    if workflow_type == 'nextflow':
         nextflow_versions = fetch_nextflow_versions(cl, workspace_id=workspace_id,
                                                     execution_platform=execution_platform,
                                                     verify=verify_ssl)

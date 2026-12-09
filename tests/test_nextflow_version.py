@@ -251,7 +251,7 @@ class TestNextflowVersionsFromApi:
         assert 'invalid Nextflow version' in mock_secho.call_args[0][0]
 
     @pytest.mark.parametrize('allowed_values', ['v2', [1], ['v1', None],
-                                                {'v2': 'v2'}, 2])
+                                                {'v2': 'v2'}, 2, False, {}, '', 0])
     def test_invalid_allowed_values_raise(self, allowed_values):
         """A string would become ('v', '2') and reject a valid value."""
         content = {'nextflowVersions': [{'version': '25.10.4', 'environmentVariables': [
@@ -364,6 +364,31 @@ class TestNextflowVersionsFromApi:
         assert result == PLATFORM_WORKFLOW_NEXTFLOW_VERSION
         assert "'wf' is a Lifebit Platform Workflow" in mock_secho.call_args[0][0]
         assert '26.04.6 can\'t be used' in mock_secho.call_args[0][0]
+
+    def test_resolve_default_user_workflow_keeps_24_04_4_while_supported(self):
+        result = resolve_nextflow_version(nextflow_version=None,
+                                          execution_platform='aws', is_module=False,
+                                          nextflow_versions=api_versions())
+        assert result == USER_WORKFLOW_NEXTFLOW_VERSION
+
+    @pytest.mark.parametrize('default_version, expected', [('25.10.4', '25.10.4'),
+                                                           (None, '26.04.6')])
+    def test_resolve_default_user_workflow_when_24_04_4_is_retired(
+            self, default_version, expected):
+        """The API's default is used, or the newest version if it has none."""
+        content = api_response()
+        content['defaultVersion'] = default_version
+        content['nextflowVersions'] = [
+            item for item in content['nextflowVersions']
+            if item['version'] != USER_WORKFLOW_NEXTFLOW_VERSION]
+        versions = parse_nextflow_versions(content, 'aws')
+        with patch('cloudos_cli.utils.nextflow_version.click.secho') as mock_secho:
+            result = resolve_nextflow_version(nextflow_version=None,
+                                              execution_platform='aws',
+                                              is_module=False,
+                                              nextflow_versions=versions)
+        assert result == expected
+        assert 'Unsupported' not in str(mock_secho.call_args_list)
 
     @pytest.mark.parametrize('platform, expected', [('azure', '22.11.1-edge'), ('hpc', '22.10.8')])
     def test_resolve_default_uses_api_default_on_fixed_platforms(self, platform, expected):

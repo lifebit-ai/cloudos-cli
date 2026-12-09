@@ -710,25 +710,19 @@ The default Nextflow version is automatically selected based on your workflow ty
 
 - **Azure Platform**: Always uses `22.11.1-edge` regardless of workflow type
 - **Platform Workflows** (AWS/HPC): Uses `22.10.8` (Lifebit provided workflows and modules)
-- **User-Imported Workflows** (AWS/HPC): AWS uses `24.04.4`; HPC uses `22.10.8`
+- **User-Imported Workflows** (AWS/HPC): AWS uses `24.04.4` while Lifebit Platform supports it, and Lifebit Platform's default version otherwise; HPC uses Lifebit Platform's default version
 
 **Specifying a Custom Version:**
 
 You can override the default by using the `--nextflow-version` parameter:
 
 ```bash
-cloudos job run --profile my_profile --workflow-name rnatoy --job-config cloudos_cli/examples/rnatoy.config --nextflow-version 26.04.6 --resumable
+cloudos job run --profile my_profile --workflow-name nf-core-demo --nextflow-profile test -p outdir=results --nextflow-version latest
 ```
 
-The supported versions aren't fixed in the CLI: before submitting, `job run`, `job clone` and `job resume` get them from Lifebit Platform (`GET /api/v1/jobs/nextflow/versions`) for the execution platform, so a version added to Lifebit Platform can be used without updating the CLI. At the time of writing they are:
+The supported versions aren't fixed in the CLI: before submitting, `job run`, `job clone` and `job resume` get the versions compatible with the execution platform from Lifebit Platform (`GET /api/v1/jobs/nextflow/versions`), so a version added to Lifebit Platform can be used without updating the CLI.
 
-| Execution platform | Supported versions |
-|---|---|
-| AWS | `22.10.8`, `24.04.4`, `25.04.8`, `25.10.4`, `26.04.6` |
-| Azure | `22.11.1-edge` |
-| HPC | `22.10.8` |
-
-Use `--nextflow-version latest` to run the newest version Lifebit Platform supports on the execution platform (`26.04.6` on AWS at the time of writing). An unsupported version stops with an error that lists the supported ones. Lifebit Platform Workflows always run with `22.10.8` (`22.11.1-edge` on Azure), even with `--nextflow-version latest`.
+Use `--nextflow-version latest` to run the newest version Lifebit Platform supports on the execution platform. An unsupported version stops with an error that lists the supported ones. Lifebit Platform Workflows always run with `22.10.8` (`22.11.1-edge` on Azure), even with `--nextflow-version latest`.
 
 If the versions can't be fetched (e.g. a network error or a Lifebit Platform without this endpoint), the CLI shows a warning and uses the list built into it, which may lag behind Lifebit Platform.
 
@@ -739,22 +733,22 @@ If the versions can't be fetched (e.g. a network error or a Lifebit Platform wit
 
 Use `--environment-variable NAME=VALUE` to export a Nextflow runtime environment variable in the job's head node before `nextflow run`. Unlike `--parameter`, these are real environment variables that Nextflow reads at startup. You can use the option several times.
 
-Only Nextflow workflows support environment variables, and only the ones the job's Nextflow version accepts. The CLI gets this allowlist from Lifebit Platform together with the supported versions; at the time of writing it is:
+Only Nextflow workflows support environment variables, and only the ones the job's Nextflow version accepts. The CLI gets this allowlist (the variables and their allowed values for each Nextflow version) from Lifebit Platform together with the supported versions. For example:
 
 | Variable | Allowed values | Requires |
 |---|---|---|
-| `NXF_SYNTAX_PARSER` | `v1` (legacy parser), `v2` (strict syntax parser) | `--nextflow-version` `25.04.8`, `25.10.4` or `26.04.6` |
+| `NXF_SYNTAX_PARSER` | `v1` (legacy parser), `v2` (strict syntax parser) | A `--nextflow-version` that accepts it, such as `latest` on AWS |
 
 For example, to run a pipeline written in the Nextflow strict syntax:
 
 ```bash
-cloudos job run --profile my_profile --workflow-name my-strict-pipeline --nextflow-version 25.10.4 --environment-variable NXF_SYNTAX_PARSER=v2
+cloudos job run --profile my_profile --workflow-name my-strict-pipeline --nextflow-version latest --environment-variable NXF_SYNTAX_PARSER=v2
 ```
 
 The CLI checks the variables before submitting the job and stops with an error if a name is not supported, a value is not allowed or the Nextflow version doesn't accept the variable. In practice:
 
-- Set `--nextflow-version` to 25.04.8 or later. User-imported workflows default to 24.04.4, so without `--nextflow-version` the job is rejected.
-- Azure (22.11.1-edge only), HPC (22.10.8 only) and Lifebit Platform Workflows (22.10.8) can't use `NXF_SYNTAX_PARSER`.
+- Set `--nextflow-version` to a version that accepts the variable. The default version of user-imported workflows may not accept it; the error lists the versions that do.
+- Lifebit Platform Workflows (22.10.8) can't use environment variables, and neither can execution platforms where no supported version accepts them (Azure and HPC today).
 
 `cloudos job details` shows the environment variables a job ran with.
 

@@ -4,6 +4,8 @@ The API classes are mocked: the tests check that valid variables reach the job s
 and that invalid ones fail fast with a clear message, before any job is submitted.
 """
 import json
+
+import click
 import mock
 import pytest
 import requests
@@ -125,10 +127,30 @@ def test_run_uses_versions_from_api(nextflow_version):
 def test_run_unsupported_version_lists_api_versions():
     result, job_cls = invoke_run(['--nextflow-version', '99.0.0'])
     assert result.exit_code != 0
-    output = ' '.join(result.output.replace('│', ' ').split())  # unwrap the rich error box
+    # Rich styles the error box in CI: drop the styles, then unwrap the box
+    output = ' '.join(click.unstyle(result.output).replace('│', ' ').split())
     assert ("Unsupported Nextflow version '99.0.0' for AWS execution platform. Supported versions "
             "are: 22.10.8, 24.04.4, 25.04.8, 25.10.4, 26.04.6, or 'latest'.") in output
     job_cls.return_value.send_job.assert_not_called()
+
+
+def test_run_wdl_does_not_fetch_nextflow_versions():
+    """WDL jobs run on Cromwell: Lifebit Platform's Nextflow versions don't apply."""
+    with mock.patch('cloudos_cli.jobs.cli.Cloudos') as cloudos_cls, \
+            mock.patch('cloudos_cli.jobs.cli.jb.Job') as job_cls, \
+            mock.patch('cloudos_cli.jobs.cli.Queue'):
+        cloudos = cloudos_cls.return_value
+        cloudos.detect_workflow.return_value = 'wdl'
+        cloudos.is_module.return_value = False
+        cloudos.get_cromwell_status.return_value.content = (
+            b'{"status": "Running", "_id": "cromwell1"}')
+        job_cls.return_value.send_job.return_value = 'job123'
+        job_cls.return_value.get_job_status.return_value.content = (
+            b'{"status": "initializing"}')
+        result = CliRunner().invoke(run, BASE_ARGS + ['--wdl-mainfile', 'main.wdl'])
+    assert result.exit_code == 0, result.output
+    cloudos.get_nextflow_versions.assert_not_called()
+    assert job_cls.return_value.send_job.call_args.kwargs['nextflow_versions'] is None
 
 
 def test_run_latest_on_azure_uses_azure_version():
