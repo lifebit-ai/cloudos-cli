@@ -250,6 +250,57 @@ class TestNextflowVersionsFromApi:
         assert not versions.from_api
         assert 'invalid Nextflow version' in mock_secho.call_args[0][0]
 
+    @pytest.mark.parametrize('allowed_values', ['v2', [1], ['v1', None],
+                                                {'v2': 'v2'}, 2])
+    def test_invalid_allowed_values_raise(self, allowed_values):
+        """A string would become ('v', '2') and reject a valid value."""
+        content = {'nextflowVersions': [{'version': '25.10.4', 'environmentVariables': [
+            {'name': 'NXF_SYNTAX_PARSER', 'allowedValues': allowed_values}]}]}
+        with pytest.raises(ValueError, match='invalid allowedValues in the response'):
+            parse_nextflow_versions(content, 'aws')
+
+    @pytest.mark.parametrize('definition', [{'name': 'NXF_X'},
+                                            {'name': 'NXF_X', 'allowedValues': None},
+                                            {'name': 'NXF_X', 'allowedValues': []}])
+    def test_missing_or_empty_allowed_values_are_unrestricted(self, definition):
+        content = {'nextflowVersions': [{'version': '25.10.4',
+                                         'environmentVariables': [definition]}]}
+        versions = parse_nextflow_versions(content, 'aws')
+        assert versions.get('25.10.4').environment_variables == {'NXF_X': None}
+
+    @pytest.mark.parametrize('default_version', [1, '', '99.0.0', ['22.11.1-edge']])
+    def test_invalid_default_version_raises(self, default_version):
+        content = {**api_response('azure'), 'defaultVersion': default_version}
+        with pytest.raises(ValueError,
+                           match='invalid default Nextflow version in the response'):
+            parse_nextflow_versions(content, 'azure')
+
+    @pytest.mark.parametrize('content', [
+        {'nextflowVersions': [{'version': '22.11.1-edge'}]},
+        {'defaultVersion': None, 'nextflowVersions': [{'version': '22.11.1-edge'}]},
+    ])
+    def test_missing_default_version_is_valid(self, content):
+        versions = parse_nextflow_versions(content, 'azure')
+        assert versions.default_version is None
+        assert resolve_on_azure(None, versions) == '22.11.1-edge'
+
+    @pytest.mark.parametrize('content, error', [
+        ({'nextflowVersions': [{'version': '25.10.4', 'environmentVariables': [
+            {'name': 'NXF_SYNTAX_PARSER', 'allowedValues': 'v2'}]}]},
+         'invalid allowedValues'),
+        ({'defaultVersion': 1, 'nextflowVersions': [{'version': '22.11.1-edge'}]},
+         'invalid default Nextflow version'),
+    ])
+    def test_fetch_falls_back_on_invalid_field(self, content, error):
+        cloudos = MagicMock()
+        cloudos.get_nextflow_versions.return_value = content
+        with patch('cloudos_cli.utils.nextflow_version.click.secho') as mock_secho:
+            versions = fetch_nextflow_versions(cloudos, workspace_id='ws',
+                                               execution_platform='azure')
+        assert not versions.from_api
+        assert versions.default_version == '22.11.1-edge'
+        assert error in mock_secho.call_args[0][0]
+
     def test_version_tuple_ignores_suffix(self):
         assert version_tuple('22.11.1-edge') == (22, 11, 1)
         assert version_tuple('latest') is None

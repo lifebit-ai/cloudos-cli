@@ -143,7 +143,13 @@ def _parse_allowed_values(definition: dict) -> AllowedValues:
     if definition.get('type') == 'boolean':
         return BOOLEAN_VALUES
     allowed_values = definition.get('allowedValues')
-    return tuple(allowed_values) if allowed_values else None
+    if not allowed_values:
+        return None
+    if (not isinstance(allowed_values, list)
+            or not all(isinstance(value, str) for value in allowed_values)):
+        raise ValueError('invalid allowedValues in the response: '
+                         f'{allowed_values!r}')
+    return tuple(allowed_values)
 
 
 def _parse_version_info(item: dict) -> NextflowVersionInfo:
@@ -175,14 +181,20 @@ def parse_nextflow_versions(content: dict, execution_platform: str) -> NextflowV
 
     Raises:
     -------
-        ValueError: If the response has no Nextflow versions.
+        ValueError: If the response has no Nextflow versions, or a version,
+            its allowedValues or the defaultVersion is invalid.
         KeyError: If a version entry has no 'version'.
     """
     items = content.get('nextflowVersions') if isinstance(content, dict) else None
     if not items:
         raise ValueError('the response has no Nextflow versions')
     infos = tuple(_parse_version_info(item) for item in items)
-    return NextflowVersions(execution_platform, infos, content.get('defaultVersion'),
+    default_version = content.get('defaultVersion')
+    if default_version is not None and default_version not in [
+            info.version for info in infos]:
+        raise ValueError('invalid default Nextflow version in the response: '
+                         f'{default_version!r}')
+    return NextflowVersions(execution_platform, infos, default_version,
                             from_api=True)
 
 
