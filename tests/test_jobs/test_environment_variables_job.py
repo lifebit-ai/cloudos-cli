@@ -291,3 +291,19 @@ def test_fix_boolean_strings_keeps_environment_variable_values():
     fixed = make_job().fix_boolean_strings(payload)
     assert fixed['resumable'] is True
     assert fixed['environmentVariables'] == [{'name': 'SOME_FLAG', 'value': 'true'}]
+
+
+@mock.patch('cloudos_cli.clos', mock.MagicMock())
+@responses.activate
+@pytest.mark.parametrize('mode', ['clone', 'resume'])
+@pytest.mark.parametrize('nextflow_version', ['latest', '22.11.1-edge', '26.04.6'])
+def test_clone_resume_azure_job_uses_its_only_version(mode, nextflow_version, capsys):
+    """An Azure job always gets 22.11.1-edge: 'latest' resolves to it, an AWS version
+    switches to it with a warning."""
+    add_source_job({'executionPlatform': 'azure', 'nextflowVersion': '22.11.1-edge'})
+    add_job_post(CLONE_RESPONSE_INPUT)
+    make_job().clone_or_resume_job(source_job_id=SOURCE_JOB_ID, mode=mode,
+                                   nextflow_version=nextflow_version)
+    assert sent_payload()['nextflowVersion'] == '22.11.1-edge'
+    warning = "Nextflow version '26.04.6' is not supported for Azure"
+    assert (warning in capsys.readouterr().out) == (nextflow_version == '26.04.6')

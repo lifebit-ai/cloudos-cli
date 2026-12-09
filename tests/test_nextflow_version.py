@@ -357,3 +357,58 @@ class TestNextflowVersionsFromApi:
                                                    execution_platform='aws')
         assert not versions.from_api
         assert 'read timed out' in mock_secho.call_args[0][0]
+
+
+def resolve_on_azure(requested, versions=None):
+    """Resolve a version for a user workflow on Azure, with the PROD API versions."""
+    return resolve_nextflow_version(nextflow_version=requested,
+                                    execution_platform='azure', is_module=False,
+                                    nextflow_versions=versions or api_versions('azure'))
+
+
+class TestAzureSingleVersion:
+    """Azure only supports 22.11.1-edge: every request must end on that version."""
+
+    def test_explicit_edge_version_is_accepted_without_warning(self):
+        with patch('cloudos_cli.utils.nextflow_version.click.secho') as mock_secho:
+            result = resolve_on_azure('22.11.1-edge')
+        assert result == '22.11.1-edge'
+        mock_secho.assert_not_called()
+
+    @pytest.mark.parametrize('requested', ['22.11.1', 'foo', '22.10.8', '26.04.6'])
+    def test_other_versions_switch_to_edge_with_warning(self, requested):
+        """A near miss, a typo or an AWS version switch to the only Azure version."""
+        with patch('cloudos_cli.utils.nextflow_version.click.secho') as mock_secho:
+            result = resolve_on_azure(requested)
+        assert result == '22.11.1-edge'
+        message = mock_secho.call_args[0][0]
+        assert f"Nextflow version '{requested}' is not supported" in message
+        assert ('Azure only supports: 22.11.1-edge. '
+                'Switching to use 22.11.1-edge') in message
+
+    @pytest.mark.parametrize('requested', ['latest', None, '26.04.6'])
+    def test_api_down_falls_back_to_edge(self, requested):
+        cloudos = MagicMock()
+        error = requests.exceptions.ConnectionError('refused')
+        cloudos.get_nextflow_versions.side_effect = error
+        with patch('cloudos_cli.utils.nextflow_version.click.secho'):
+            versions = fetch_nextflow_versions(cloudos, workspace_id='ws',
+                                               execution_platform='azure')
+            result = resolve_on_azure(requested, versions)
+        assert not versions.from_api
+        assert versions.names == ['22.11.1-edge']
+        assert result == '22.11.1-edge'
+
+    def test_second_edge_version_from_api(self):
+        """With a newer Azure version, 'latest' picks it; the default doesn't change."""
+        content = api_response('azure')
+        content['nextflowVersions'].append({'version': '23.04.0-edge'})
+        versions = parse_nextflow_versions(content, 'azure')
+        requests_and_results = {'latest': '23.04.0-edge', None: '22.11.1-edge',
+                                '22.11.1-edge': '22.11.1-edge',
+                                '23.04.0-edge': '23.04.0-edge',
+                                '23.04.0': '22.11.1-edge'}
+        with patch('cloudos_cli.utils.nextflow_version.click.secho'):
+            resolved = {requested: resolve_on_azure(requested, versions)
+                        for requested in requests_and_results}
+        assert resolved == requests_and_results
