@@ -12,7 +12,15 @@ from cloudos_cli.utils.requests import retry_requests_get, retry_requests_post, 
 import pandas as pd
 from cloudos_cli.utils.last_wf import youngest_workflow_id_by_name
 from datetime import datetime, timezone
-from cloudos_cli.constants import JOB_COMPLETED, JOB_FAILED, JOB_ABORTED
+from cloudos_cli.constants import (
+    JOB_COMPLETED,
+    JOB_FAILED,
+    JOB_ABORTED,
+    NEXTFLOW_VERSIONS_ENDPOINT,
+    NEXTFLOW_VERSIONS_RETRIES,
+    NEXTFLOW_VERSIONS_TIMEOUT,
+    PLATFORM_WORKFLOW_GROUPS
+)
 
 @dataclass
 class Cloudos:
@@ -1582,6 +1590,51 @@ class Cloudos:
             df = df_full.loc[:, present_columns]
         return df
 
+    def get_nextflow_versions(
+        self,
+        workspace_id: str,
+        execution_platform: str,
+        verify: bool | str = True
+    ) -> dict:
+        """Get the Nextflow versions Lifebit Platform supports on an execution platform.
+
+        Parameters:
+        -----------
+        workspace_id: string
+            The Lifebit Platform workspace id.
+        execution_platform: string
+            The execution platform: 'aws', 'azure' or 'hpc'.
+        verify: boolean or string
+            Whether to use SSL verification or not. Alternatively, if
+            a string is passed, it will be interpreted as the path to
+            the SSL certificate file.
+
+        Returns:
+        --------
+            The server response: {'defaultVersion': ..., 'nextflowVersions':
+            [{'version': ..., 'environmentVariables': [...]}, ...]}.
+
+        Raises:
+        -------
+            BadRequestException: If the server returns a status of 400 or more.
+        """
+        headers = {
+            "Content-type": "application/json",
+            "apikey": self.apikey
+        }
+        url = (f"{self.cloudos_url}/{NEXTFLOW_VERSIONS_ENDPOINT}"
+               f"?executionPlatform={execution_platform}&teamId={workspace_id}")
+        response = retry_requests_get(url, total=NEXTFLOW_VERSIONS_RETRIES,
+                                      headers=headers, verify=verify,
+                                      timeout=NEXTFLOW_VERSIONS_TIMEOUT)
+        if response.status_code >= 400:
+            raise BadRequestException(response)
+        try:
+            return response.json()
+        except ValueError as exc:
+            # JSON decode errors subclass ValueError on every supported requests version
+            raise ValueError('the response is not JSON') from exc
+
     def detect_workflow(self, workflow_name, workspace_id, verify=True, last=False):
         """Detects workflow type: nextflow or wdl.
 
@@ -1634,18 +1687,7 @@ class Cloudos:
         # get a list of all groups
         group = self.workflow_content_query(workspace_id, workflow_name, verify=verify, query="group", last=last)
 
-        module_groups = ['system-tools',
-                         'data-factory-data-connection-etl',
-                         'data-factory',
-                         'data-factory-omics-etl',
-                         'drug-discovery',
-                         'data-factory-omics-insights',
-                         'intermediate'
-                         ]
-        if group[0] in module_groups:
-            return True
-        else:
-            return False
+        return group[0] in PLATFORM_WORKFLOW_GROUPS
 
     def get_project_list(self, workspace_id, verify=True, get_all=True,
                          page=1, page_size=10, max_page_size=100):

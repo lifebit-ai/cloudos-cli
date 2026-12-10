@@ -1,0 +1,11 @@
+{
+  "defaultVersion": "22.10.8",
+  "nextflowVersions": [
+    {
+      "title": "22.10.8",
+      "description": "This version supports both Nextflow DSL1 and DSL2.",
+      "version": "22.10.8",
+      "environmentVariables": []
+    }
+  ]
+}

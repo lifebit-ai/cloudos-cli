@@ -5,21 +5,41 @@ JOB_COMPLETED = 'completed'
 JOB_FAILED = 'failed'
 JOB_ABORTED = 'aborted'
 
-# Nextflow version constants
-AWS_NEXTFLOW_VERSIONS = ['22.10.8', '24.04.4', '25.04.8', '25.10.4']
+# Nextflow version constants.
+# The supported versions are fetched from the API (GET /api/v1/jobs/nextflow/versions); these
+# lists are only the fallback used when that request fails (e.g. a deployment without it).
+NEXTFLOW_VERSIONS_ENDPOINT = 'api/v1/jobs/nextflow/versions'
+# (connect, read) timeout in seconds and retries of the versions request, so a
+# server that doesn't answer leads to the built-in fallback instead of a hang
+NEXTFLOW_VERSIONS_TIMEOUT = (10, 30)
+NEXTFLOW_VERSIONS_RETRIES = 2
+NEXTFLOW_LATEST = 'latest'
+AWS_NEXTFLOW_VERSIONS = ['22.10.8', '24.04.4', '25.04.8', '25.10.4', '26.04.6']
 AZURE_NEXTFLOW_VERSIONS = ['22.11.1-edge']
 HPC_NEXTFLOW_VERSIONS = ['22.10.8']
-AWS_NEXTFLOW_LATEST = '25.10.4'
+AWS_NEXTFLOW_LATEST = '26.04.6'
 AZURE_NEXTFLOW_LATEST = '22.11.1-edge'
 HPC_NEXTFLOW_LATEST = '22.10.8'
+
+# Workflow groups of Lifebit Platform Workflows (modules), which run with a fixed
+# Nextflow version
+PLATFORM_WORKFLOW_GROUPS = (
+    'system-tools',
+    'data-factory-data-connection-etl',
+    'data-factory',
+    'data-factory-omics-etl',
+    'drug-discovery',
+    'data-factory-omics-insights',
+    'intermediate'
+)
 
 # Nextflow version defaults by workflow type
 PLATFORM_WORKFLOW_NEXTFLOW_VERSION = '22.10.8'  # For Lifebit Platform workflows (modules)
 USER_WORKFLOW_NEXTFLOW_VERSION = '24.04.4'  # For user-imported workflows
 
 # Nextflow runtime environment variables that can be set on a job (--environment-variable).
-# Must stay consistent with the api-server allowlist (GET /v1/jobs/nextflow/versions):
-# the backend is the source of truth, this is a fast-fail check before submission.
+# The allowlist of each Nextflow version is fetched from the API (GET /v1/jobs/nextflow/versions);
+# this one is only the fallback used when the API doesn't return it.
 NEXTFLOW_ENVIRONMENT_VARIABLES = {
     'NXF_SYNTAX_PARSER': {
         'allowed_values': ['v1', 'v2'],
