@@ -111,7 +111,7 @@ jobs:
       # only to keep it and the account ID out of this public repo's logs.
       - name: Assume the Bedrock role
         if: env.HAS_BEDROCK_ROLE == 'true'
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
         with:
           role-to-assume: ${{ secrets.AWS_BEDROCK_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
