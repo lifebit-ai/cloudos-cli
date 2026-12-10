@@ -70,7 +70,7 @@ jobs:
       - uses: actions/setup-python@v5
         if: env.CAN_FIX == 'true'
         with:
-          python-version: "3.11"
+          python-version: "3.15"
 
       - name: Install Bedrock client
         if: env.CAN_FIX == 'true'
