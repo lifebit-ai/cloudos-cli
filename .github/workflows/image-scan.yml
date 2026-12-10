@@ -61,7 +61,7 @@ jobs:
       # it, and from the PR's own repository, so a fork's branch is never
       # looked up (or mistaken for a same-named one) here. Git credentials
       # stay on the runner only when the job may push.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
           ref: ${{ env.BRANCH }}

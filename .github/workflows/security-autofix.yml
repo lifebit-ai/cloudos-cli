@@ -55,7 +55,7 @@ jobs:
 
       # A GitHub App or PAT token, when there is one, makes the fix PR run
       # the repo's CI; PRs opened with GITHUB_TOKEN don't trigger workflows.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0   # tags too: the newest release and the version bump come from them
           token: ${{ secrets.SECURITY_BOT_TOKEN || github.token }}
