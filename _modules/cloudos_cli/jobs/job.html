@@ -395,6 +395,8 @@
     <span class="n">merge_environment_variables</span><span class="p">,</span>
     <span class="n">validate_environment_variables</span>
 <span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cloudos_cli.utils.nextflow_version</span><span class="w"> </span><span class="kn">import</span> <span class="n">fetch_nextflow_versions</span><span class="p">,</span> <span class="n">resolve_nextflow_version</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cloudos_cli.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">PLATFORM_WORKFLOW_GROUPS</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span>
@@ -885,7 +887,8 @@
                                  <span class="n">command</span><span class="p">,</span>
                                  <span class="n">cpus</span><span class="p">,</span>
                                  <span class="n">memory</span><span class="p">,</span>
-                                 <span class="n">environment_variable</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+                                 <span class="n">environment_variable</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+                                 <span class="n">nextflow_versions</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Converts a job config file into a json formatted dict.</span>
 
 <span class="sd">        Parameters</span>
@@ -973,6 +976,9 @@
 <span class="sd">        environment_variable : tuple, optional</span>
 <span class="sd">            Nextflow runtime environment variables to export before `nextflow run`, in the</span>
 <span class="sd">            form ('NXF_SYNTAX_PARSER=v2',). Only supported for Nextflow workflows.</span>
+<span class="sd">        nextflow_versions : NextflowVersions, optional</span>
+<span class="sd">            The Nextflow versions supported on the execution platform, used to check the</span>
+<span class="sd">            environment variables. When None, the versions built into the CLI are used.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
@@ -983,7 +989,8 @@
         <span class="n">validate_environment_variables</span><span class="p">(</span><span class="n">environment_variables</span><span class="p">,</span> <span class="n">nextflow_version</span><span class="p">,</span>
                                        <span class="n">workflow_type</span><span class="o">=</span><span class="n">workflow_type</span><span class="p">,</span>
                                        <span class="n">execution_platform</span><span class="o">=</span><span class="n">execution_platform</span><span class="p">,</span>
-                                       <span class="n">is_module</span><span class="o">=</span><span class="n">is_module</span><span class="p">)</span>
+                                       <span class="n">is_module</span><span class="o">=</span><span class="n">is_module</span><span class="p">,</span>
+                                       <span class="n">nextflow_versions</span><span class="o">=</span><span class="n">nextflow_versions</span><span class="p">)</span>
         <span class="n">workflow_params</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">if</span> <span class="n">workflow_type</span> <span class="o">==</span> <span class="s1">'wdl'</span><span class="p">:</span>
             <span class="c1"># This is required as non-resumable jobs fails always using WDL workflows.</span>
@@ -1146,7 +1153,8 @@
                  <span class="n">command</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
                  <span class="n">cpus</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
                  <span class="n">memory</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>
-                 <span class="n">environment_variable</span><span class="o">=</span><span class="p">()):</span>
+                 <span class="n">environment_variable</span><span class="o">=</span><span class="p">(),</span>
+                 <span class="n">nextflow_versions</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Send a job to Lifebit Platform.</span>
 
 <span class="sd">        Parameters</span>
@@ -1233,6 +1241,10 @@
 <span class="sd">            form ('NXF_SYNTAX_PARSER=v2',). Only supported for Nextflow workflows. Each name</span>
 <span class="sd">            must be supported for the selected nextflow_version, otherwise a ValueError is</span>
 <span class="sd">            raised and the job is not submitted.</span>
+<span class="sd">        nextflow_versions : NextflowVersions, optional</span>
+<span class="sd">            The Nextflow versions supported on the execution platform, as returned by</span>
+<span class="sd">            cloudos_cli.utils.nextflow_version.fetch_nextflow_versions. When None and</span>
+<span class="sd">            environment variables are given, they are fetched from Lifebit Platform.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
@@ -1249,6 +1261,11 @@
             <span class="s2">"Content-type"</span><span class="p">:</span> <span class="s2">"application/json"</span><span class="p">,</span>
             <span class="s2">"apikey"</span><span class="p">:</span> <span class="n">apikey</span>
         <span class="p">}</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">environment_variable</span> <span class="ow">and</span> <span class="n">nextflow_versions</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">workflow_type</span> <span class="o">==</span> <span class="s1">'nextflow'</span>
+                <span class="ow">and</span> <span class="ow">not</span> <span class="n">is_module</span><span class="p">):</span>
+            <span class="n">nextflow_versions</span> <span class="o">=</span> <span class="n">fetch_nextflow_versions</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">workspace_id</span><span class="o">=</span><span class="n">workspace_id</span><span class="p">,</span>
+                                                        <span class="n">execution_platform</span><span class="o">=</span><span class="n">execution_platform</span><span class="p">,</span>
+                                                        <span class="n">verify</span><span class="o">=</span><span class="n">verify</span><span class="p">)</span>
         <span class="n">params</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">convert_nextflow_to_json</span><span class="p">(</span><span class="n">job_config</span><span class="p">,</span>
                                                <span class="n">params_file</span><span class="p">,</span>
                                                <span class="n">parameter</span><span class="p">,</span>
@@ -1284,7 +1301,8 @@
                                                <span class="n">command</span><span class="o">=</span><span class="n">command</span><span class="p">,</span>
                                                <span class="n">cpus</span><span class="o">=</span><span class="n">cpus</span><span class="p">,</span>
                                                <span class="n">memory</span><span class="o">=</span><span class="n">memory</span><span class="p">,</span>
-                                               <span class="n">environment_variable</span><span class="o">=</span><span class="n">environment_variable</span><span class="p">)</span>
+                                               <span class="n">environment_variable</span><span class="o">=</span><span class="n">environment_variable</span><span class="p">,</span>
+                                               <span class="n">nextflow_versions</span><span class="o">=</span><span class="n">nextflow_versions</span><span class="p">)</span>
         <span class="n">r</span> <span class="o">=</span> <span class="n">retry_requests_post</span><span class="p">(</span><span class="s2">"</span><span class="si">{}</span><span class="s2">/api/v2/jobs?teamId=</span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">cloudos_url</span><span class="p">,</span>
                                                                   <span class="n">workspace_id</span><span class="p">),</span>
                                 <span class="n">data</span><span class="o">=</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">params</span><span class="p">),</span> <span class="n">headers</span><span class="o">=</span><span class="n">headers</span><span class="p">,</span> <span class="n">verify</span><span class="o">=</span><span class="n">verify</span><span class="p">)</span>
@@ -1717,6 +1735,31 @@
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Field '</span><span class="si">{</span><span class="n">field</span><span class="si">}</span><span class="s2">' not found in endpoint 'jobs'."</span><span class="p">)</span></div>
 
 
+<div class="viewcode-block" id="Job.get_source_workflow">
+<a class="viewcode-back" href="../../../_autosummary/cloudos_cli.jobs.job.html#cloudos_cli.jobs.job.Job.get_source_workflow">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_source_workflow</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">job_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">verify</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Return a job's workflow name and whether it is a Lifebit Platform Workflow.</span>
+
+<span class="sd">        Parameters:</span>
+<span class="sd">        -----------</span>
+<span class="sd">        job_id: string</span>
+<span class="sd">            The Lifebit Platform job id.</span>
+<span class="sd">        verify: boolean or string</span>
+<span class="sd">            Whether to use SSL verification, or the path to the SSL certificate file.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">        --------</span>
+<span class="sd">            (workflow name, True if the workflow is a Platform Workflow (module)).</span>
+<span class="sd">        """</span>
+        <span class="n">workflow</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_field_from_jobs_endpoint</span><span class="p">(</span><span class="n">job_id</span><span class="p">,</span> <span class="n">field</span><span class="o">=</span><span class="s2">"workflow"</span><span class="p">,</span>
+                                                     <span class="n">verify</span><span class="o">=</span><span class="n">verify</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
+        <span class="k">return</span> <span class="n">workflow</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'name'</span><span class="p">),</span> <span class="n">workflow</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'group'</span><span class="p">)</span> <span class="ow">in</span> <span class="n">PLATFORM_WORKFLOW_GROUPS</span></div>
+
+
 <div class="viewcode-block" id="Job.clone_or_resume_job">
 <a class="viewcode-back" href="../../../_autosummary/cloudos_cli.jobs.job.html#cloudos_cli.jobs.job.Job.clone_or_resume_job">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">clone_or_resume_job</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> 
@@ -1839,9 +1882,24 @@
                 <span class="n">cloned_payload</span><span class="p">[</span><span class="s1">'masterInstance'</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'requestedInstance'</span><span class="p">:</span> <span class="p">{}}</span>
             <span class="n">cloned_payload</span><span class="p">[</span><span class="s1">'masterInstance'</span><span class="p">][</span><span class="s1">'requestedInstance'</span><span class="p">][</span><span class="s1">'type'</span><span class="p">]</span> <span class="o">=</span> <span class="n">master_instance</span>
 
-        <span class="c1"># Override nextflow version if provided (only for non-docker workflows)</span>
+        <span class="c1"># Override nextflow version if provided (only for non-docker workflows).</span>
+        <span class="c1"># Platform Workflows keep their fixed version, as in 'job run'.</span>
+        <span class="n">execution_platform</span> <span class="o">=</span> <span class="n">cloned_payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'executionPlatform'</span><span class="p">,</span> <span class="s1">'aws'</span><span class="p">)</span>
+        <span class="n">nextflow_versions</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">source_workflow</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">nextflow_version</span> <span class="ow">and</span> <span class="s1">'nextflowVersion'</span> <span class="ow">in</span> <span class="n">cloned_payload</span><span class="p">:</span>
-            <span class="n">cloned_payload</span><span class="p">[</span><span class="s1">'nextflowVersion'</span><span class="p">]</span> <span class="o">=</span> <span class="n">nextflow_version</span>
+            <span class="n">source_workflow</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_source_workflow</span><span class="p">(</span><span class="n">source_job_id</span><span class="p">,</span> <span class="n">verify</span><span class="o">=</span><span class="n">verify</span><span class="p">)</span>
+            <span class="n">workflow_name</span><span class="p">,</span> <span class="n">is_module</span> <span class="o">=</span> <span class="n">source_workflow</span>
+            <span class="n">nextflow_versions</span> <span class="o">=</span> <span class="n">fetch_nextflow_versions</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">workspace_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">workspace_id</span><span class="p">,</span>
+                                                        <span class="n">execution_platform</span><span class="o">=</span><span class="n">execution_platform</span><span class="p">,</span>
+                                                        <span class="n">verify</span><span class="o">=</span><span class="n">verify</span><span class="p">)</span>
+            <span class="n">cloned_payload</span><span class="p">[</span><span class="s1">'nextflowVersion'</span><span class="p">]</span> <span class="o">=</span> <span class="n">resolve_nextflow_version</span><span class="p">(</span>
+                <span class="n">nextflow_version</span><span class="o">=</span><span class="n">nextflow_version</span><span class="p">,</span>
+                <span class="n">execution_platform</span><span class="o">=</span><span class="n">execution_platform</span><span class="p">,</span>
+                <span class="n">is_module</span><span class="o">=</span><span class="n">is_module</span><span class="p">,</span>
+                <span class="n">workflow_name</span><span class="o">=</span><span class="n">workflow_name</span><span class="p">,</span>
+                <span class="n">nextflow_versions</span><span class="o">=</span><span class="n">nextflow_versions</span>
+            <span class="p">)</span>
         <span class="k">elif</span> <span class="n">nextflow_version</span> <span class="ow">and</span> <span class="n">cloned_payload</span><span class="p">[</span><span class="s1">'executionPlatform'</span><span class="p">]</span> <span class="o">==</span> <span class="s1">'azure'</span> <span class="ow">and</span>\
             <span class="n">nextflow_version</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">[</span><span class="s1">'22.11.1-edge'</span><span class="p">,</span> <span class="s1">'latest'</span><span class="p">]:</span>
             <span class="nb">print</span><span class="p">(</span><span class="s2">"Azure workspace only uses Nextflow version 22.11.1-edge, option '--nextflow-version' is ignored.</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
@@ -1921,10 +1979,23 @@
                 <span class="n">workflow_type</span> <span class="o">=</span> <span class="s1">'wdl'</span>
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">workflow_type</span> <span class="o">=</span> <span class="s1">'nextflow'</span>
+            <span class="n">is_module</span> <span class="o">=</span> <span class="kc">False</span>
+            <span class="k">if</span> <span class="n">workflow_type</span> <span class="o">==</span> <span class="s1">'nextflow'</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">source_workflow</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">source_workflow</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_source_workflow</span><span class="p">(</span><span class="n">source_job_id</span><span class="p">,</span>
+                                                               <span class="n">verify</span><span class="o">=</span><span class="n">verify</span><span class="p">)</span>
+                <span class="n">is_module</span> <span class="o">=</span> <span class="n">source_workflow</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+            <span class="k">if</span> <span class="p">(</span><span class="n">nextflow_versions</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">workflow_type</span> <span class="o">==</span> <span class="s1">'nextflow'</span>
+                    <span class="ow">and</span> <span class="ow">not</span> <span class="n">is_module</span><span class="p">):</span>
+                <span class="n">nextflow_versions</span> <span class="o">=</span> <span class="n">fetch_nextflow_versions</span><span class="p">(</span>
+                    <span class="bp">self</span><span class="p">,</span> <span class="n">workspace_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">workspace_id</span><span class="p">,</span>
+                    <span class="n">execution_platform</span><span class="o">=</span><span class="n">execution_platform</span><span class="p">,</span> <span class="n">verify</span><span class="o">=</span><span class="n">verify</span><span class="p">)</span>
             <span class="n">validate_environment_variables</span><span class="p">(</span><span class="n">environment_variables</span><span class="p">,</span>
                                            <span class="n">cloned_payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'nextflowVersion'</span><span class="p">),</span>
                                            <span class="n">workflow_type</span><span class="o">=</span><span class="n">workflow_type</span><span class="p">,</span>
-                                           <span class="n">execution_platform</span><span class="o">=</span><span class="n">cloned_payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'executionPlatform'</span><span class="p">,</span> <span class="s1">'aws'</span><span class="p">))</span>
+                                           <span class="n">execution_platform</span><span class="o">=</span><span class="n">execution_platform</span><span class="p">,</span>
+                                           <span class="n">is_module</span><span class="o">=</span><span class="n">is_module</span><span class="p">,</span>
+                                           <span class="n">nextflow_versions</span><span class="o">=</span><span class="n">nextflow_versions</span><span class="p">)</span>
             <span class="n">cloned_payload</span><span class="p">[</span><span class="s1">'environmentVariables'</span><span class="p">]</span> <span class="o">=</span> <span class="n">environment_variables</span>
 
         <span class="c1"># Handle job queue override</span>

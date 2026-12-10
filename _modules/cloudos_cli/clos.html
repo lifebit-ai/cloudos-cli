@@ -389,7 +389,15 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cloudos_cli.utils.last_wf</span><span class="w"> </span><span class="kn">import</span> <span class="n">youngest_workflow_id_by_name</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timezone</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">cloudos_cli.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">JOB_COMPLETED</span><span class="p">,</span> <span class="n">JOB_FAILED</span><span class="p">,</span> <span class="n">JOB_ABORTED</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cloudos_cli.constants</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">JOB_COMPLETED</span><span class="p">,</span>
+    <span class="n">JOB_FAILED</span><span class="p">,</span>
+    <span class="n">JOB_ABORTED</span><span class="p">,</span>
+    <span class="n">NEXTFLOW_VERSIONS_ENDPOINT</span><span class="p">,</span>
+    <span class="n">NEXTFLOW_VERSIONS_RETRIES</span><span class="p">,</span>
+    <span class="n">NEXTFLOW_VERSIONS_TIMEOUT</span><span class="p">,</span>
+    <span class="n">PLATFORM_WORKFLOW_GROUPS</span>
+<span class="p">)</span>
 
 <div class="viewcode-block" id="Cloudos">
 <a class="viewcode-back" href="../../_autosummary/cloudos_cli.clos.html#cloudos_cli.clos.Cloudos">[docs]</a>
@@ -2018,6 +2026,54 @@
         <span class="k">return</span> <span class="n">df</span></div>
 
 
+<div class="viewcode-block" id="Cloudos.get_nextflow_versions">
+<a class="viewcode-back" href="../../_autosummary/cloudos_cli.clos.html#cloudos_cli.clos.Cloudos.get_nextflow_versions">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_nextflow_versions</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">workspace_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">execution_platform</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">verify</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Get the Nextflow versions Lifebit Platform supports on an execution platform.</span>
+
+<span class="sd">        Parameters:</span>
+<span class="sd">        -----------</span>
+<span class="sd">        workspace_id: string</span>
+<span class="sd">            The Lifebit Platform workspace id.</span>
+<span class="sd">        execution_platform: string</span>
+<span class="sd">            The execution platform: 'aws', 'azure' or 'hpc'.</span>
+<span class="sd">        verify: boolean or string</span>
+<span class="sd">            Whether to use SSL verification or not. Alternatively, if</span>
+<span class="sd">            a string is passed, it will be interpreted as the path to</span>
+<span class="sd">            the SSL certificate file.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">        --------</span>
+<span class="sd">            The server response: {'defaultVersion': ..., 'nextflowVersions':</span>
+<span class="sd">            [{'version': ..., 'environmentVariables': [...]}, ...]}.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">        -------</span>
+<span class="sd">            BadRequestException: If the server returns a status of 400 or more.</span>
+<span class="sd">        """</span>
+        <span class="n">headers</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="s2">"Content-type"</span><span class="p">:</span> <span class="s2">"application/json"</span><span class="p">,</span>
+            <span class="s2">"apikey"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">apikey</span>
+        <span class="p">}</span>
+        <span class="n">url</span> <span class="o">=</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">cloudos_url</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">NEXTFLOW_VERSIONS_ENDPOINT</span><span class="si">}</span><span class="s2">"</span>
+               <span class="sa">f</span><span class="s2">"?executionPlatform=</span><span class="si">{</span><span class="n">execution_platform</span><span class="si">}</span><span class="s2">&amp;teamId=</span><span class="si">{</span><span class="n">workspace_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">response</span> <span class="o">=</span> <span class="n">retry_requests_get</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">total</span><span class="o">=</span><span class="n">NEXTFLOW_VERSIONS_RETRIES</span><span class="p">,</span>
+                                      <span class="n">headers</span><span class="o">=</span><span class="n">headers</span><span class="p">,</span> <span class="n">verify</span><span class="o">=</span><span class="n">verify</span><span class="p">,</span>
+                                      <span class="n">timeout</span><span class="o">=</span><span class="n">NEXTFLOW_VERSIONS_TIMEOUT</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">response</span><span class="o">.</span><span class="n">status_code</span> <span class="o">&gt;=</span> <span class="mi">400</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">BadRequestException</span><span class="p">(</span><span class="n">response</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">response</span><span class="o">.</span><span class="n">json</span><span class="p">()</span>
+        <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+            <span class="c1"># JSON decode errors subclass ValueError on every supported requests version</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s1">'the response is not JSON'</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">exc</span></div>
+
+
 <div class="viewcode-block" id="Cloudos.detect_workflow">
 <a class="viewcode-back" href="../../_autosummary/cloudos_cli.clos.html#cloudos_cli.clos.Cloudos.detect_workflow">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">detect_workflow</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">workflow_name</span><span class="p">,</span> <span class="n">workspace_id</span><span class="p">,</span> <span class="n">verify</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">last</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
@@ -2075,18 +2131,7 @@
         <span class="c1"># get a list of all groups</span>
         <span class="n">group</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">workflow_content_query</span><span class="p">(</span><span class="n">workspace_id</span><span class="p">,</span> <span class="n">workflow_name</span><span class="p">,</span> <span class="n">verify</span><span class="o">=</span><span class="n">verify</span><span class="p">,</span> <span class="n">query</span><span class="o">=</span><span class="s2">"group"</span><span class="p">,</span> <span class="n">last</span><span class="o">=</span><span class="n">last</span><span class="p">)</span>
 
-        <span class="n">module_groups</span> <span class="o">=</span> <span class="p">[</span><span class="s1">'system-tools'</span><span class="p">,</span>
-                         <span class="s1">'data-factory-data-connection-etl'</span><span class="p">,</span>
-                         <span class="s1">'data-factory'</span><span class="p">,</span>
-                         <span class="s1">'data-factory-omics-etl'</span><span class="p">,</span>
-                         <span class="s1">'drug-discovery'</span><span class="p">,</span>
-                         <span class="s1">'data-factory-omics-insights'</span><span class="p">,</span>
-                         <span class="s1">'intermediate'</span>
-                         <span class="p">]</span>
-        <span class="k">if</span> <span class="n">group</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">in</span> <span class="n">module_groups</span><span class="p">:</span>
-            <span class="k">return</span> <span class="kc">True</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="k">return</span> <span class="kc">False</span></div>
+        <span class="k">return</span> <span class="n">group</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">in</span> <span class="n">PLATFORM_WORKFLOW_GROUPS</span></div>
 
 
 <div class="viewcode-block" id="Cloudos.get_project_list">

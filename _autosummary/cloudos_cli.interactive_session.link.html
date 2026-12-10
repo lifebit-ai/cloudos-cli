@@ -832,6 +832,50 @@ the SSL certificate file.</p></li>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="cloudos_cli.interactive_session.link.Link.get_nextflow_versions">
+<span class="sig-name descname"><span class="pre">get_nextflow_versions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">workspace_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">execution_platform</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">verify</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cloudos_cli.interactive_session.link.Link.get_nextflow_versions" title="Link to this definition">¶</a></dt>
+<dd><p>Get the Nextflow versions Lifebit Platform supports on an execution platform.</p>
+<section id="parameters">
+<h2>Parameters:<a class="headerlink" href="#parameters" title="Link to this heading">¶</a></h2>
+<dl class="simple">
+<dt>workspace_id: string</dt><dd><p>The Lifebit Platform workspace id.</p>
+</dd>
+<dt>execution_platform: string</dt><dd><p>The execution platform: ‘aws’, ‘azure’ or ‘hpc’.</p>
+</dd>
+<dt>verify: boolean or string</dt><dd><p>Whether to use SSL verification or not. Alternatively, if
+a string is passed, it will be interpreted as the path to
+the SSL certificate file.</p>
+</dd>
+</dl>
+</section>
+<section id="returns">
+<h2>Returns:<a class="headerlink" href="#returns" title="Link to this heading">¶</a></h2>
+<blockquote>
+<div><p>The server response: {‘defaultVersion’: …, ‘nextflowVersions’:
+[{‘version’: …, ‘environmentVariables’: […]}, …]}.</p>
+</div></blockquote>
+</section>
+<section id="raises">
+<h2>Raises:<a class="headerlink" href="#raises" title="Link to this heading">¶</a></h2>
+<blockquote>
+<div><p>BadRequestException: If the server returns a status of 400 or more.</p>
+</div></blockquote>
+</section>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>workspace_id</strong> (<em>str</em>)</p></li>
+<li><p><strong>execution_platform</strong> (<em>str</em>)</p></li>
+<li><p><strong>verify</strong> (<em>bool</em><em> | </em><em>str</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>dict</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="cloudos_cli.interactive_session.link.Link.get_project_id_from_name">
 <span class="sig-name descname"><span class="pre">get_project_id_from_name</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">workspace_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">verify</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#cloudos_cli.interactive_session.link.Link.get_project_id_from_name" title="Link to this definition">¶</a></dt>
 <dd><p>Retrieve the project ID from its name.</p>
@@ -1707,6 +1751,7 @@ the SSL certificate file.</p></li>
 <li><a class="reference internal" href="#cloudos_cli.interactive_session.link.Link.get_job_results"><code class="docutils literal notranslate"><span class="pre">Link.get_job_results()</span></code></a></li>
 <li><a class="reference internal" href="#cloudos_cli.interactive_session.link.Link.get_job_status"><code class="docutils literal notranslate"><span class="pre">Link.get_job_status()</span></code></a></li>
 <li><a class="reference internal" href="#cloudos_cli.interactive_session.link.Link.get_job_workdir"><code class="docutils literal notranslate"><span class="pre">Link.get_job_workdir()</span></code></a></li>
+<li><a class="reference internal" href="#cloudos_cli.interactive_session.link.Link.get_nextflow_versions"><code class="docutils literal notranslate"><span class="pre">Link.get_nextflow_versions()</span></code></a></li>
 <li><a class="reference internal" href="#cloudos_cli.interactive_session.link.Link.get_project_id_from_name"><code class="docutils literal notranslate"><span class="pre">Link.get_project_id_from_name()</span></code></a></li>
 <li><a class="reference internal" href="#cloudos_cli.interactive_session.link.Link.get_project_list"><code class="docutils literal notranslate"><span class="pre">Link.get_project_list()</span></code></a></li>
 <li><a class="reference internal" href="#cloudos_cli.interactive_session.link.Link.get_results_deletion_status"><code class="docutils literal notranslate"><span class="pre">Link.get_results_deletion_status()</span></code></a></li>

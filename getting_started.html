@@ -1046,20 +1046,23 @@ cloudos<span class="w"> </span>workflow<span class="w"> </span>import<span class
 <ul class="simple">
 <li><p><strong>Azure Platform</strong>: Always uses <code class="docutils literal notranslate"><span class="pre">22.11.1-edge</span></code> regardless of workflow type</p></li>
 <li><p><strong>Platform Workflows</strong> (AWS/HPC): Uses <code class="docutils literal notranslate"><span class="pre">22.10.8</span></code> (Lifebit provided workflows and modules)</p></li>
-<li><p><strong>User-Imported Workflows</strong> (AWS/HPC): AWS uses <code class="docutils literal notranslate"><span class="pre">24.04.4</span></code>; HPC uses <code class="docutils literal notranslate"><span class="pre">22.10.8</span></code></p></li>
+<li><p><strong>User-Imported Workflows</strong> (AWS/HPC): AWS uses <code class="docutils literal notranslate"><span class="pre">24.04.4</span></code> while Lifebit Platform supports it, and Lifebit Platform’s default version otherwise; HPC uses Lifebit Platform’s default version</p></li>
 </ul>
 <p><strong>Specifying a Custom Version:</strong></p>
 <p>You can override the default by using the <code class="docutils literal notranslate"><span class="pre">--nextflow-version</span></code> parameter:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cloudos<span class="w"> </span>job<span class="w"> </span>run<span class="w"> </span>--profile<span class="w"> </span>my_profile<span class="w"> </span>--workflow-name<span class="w"> </span>rnatoy<span class="w"> </span>--job-config<span class="w"> </span>cloudos_cli/examples/rnatoy.config<span class="w"> </span>--nextflow-version<span class="w"> </span><span class="m">25</span>.04.8<span class="w"> </span>--resumable
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cloudos<span class="w"> </span>job<span class="w"> </span>run<span class="w"> </span>--profile<span class="w"> </span>my_profile<span class="w"> </span>--workflow-name<span class="w"> </span>nf-core-demo<span class="w"> </span>--nextflow-profile<span class="w"> </span><span class="nb">test</span><span class="w"> </span>-p<span class="w"> </span><span class="nv">outdir</span><span class="o">=</span>results<span class="w"> </span>--nextflow-version<span class="w"> </span>latest
 </pre></div>
 </div>
+<p>The supported versions aren’t fixed in the CLI: before submitting, <code class="docutils literal notranslate"><span class="pre">job</span> <span class="pre">run</span></code>, <code class="docutils literal notranslate"><span class="pre">job</span> <span class="pre">clone</span></code> and <code class="docutils literal notranslate"><span class="pre">job</span> <span class="pre">resume</span></code> get the versions compatible with the execution platform from Lifebit Platform (<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/jobs/nextflow/versions</span></code>), so a version added to Lifebit Platform can be used without updating the CLI.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">--nextflow-version</span> <span class="pre">latest</span></code> to run the newest version Lifebit Platform supports on the execution platform. An unsupported version stops with an error that lists the supported ones. Lifebit Platform Workflows always run with <code class="docutils literal notranslate"><span class="pre">22.10.8</span></code> (<code class="docutils literal notranslate"><span class="pre">22.11.1-edge</span></code> on Azure), even with <code class="docutils literal notranslate"><span class="pre">--nextflow-version</span> <span class="pre">latest</span></code>.</p>
+<p>If the versions can’t be fetched (e.g. a network error or a Lifebit Platform without this endpoint), the CLI shows a warning and uses the list built into it, which may lag behind Lifebit Platform.</p>
 <blockquote>
 <div><p>[!NOTE]
 <strong>Azure Platform Behavior</strong>: If you specify a Nextflow version not supported by Azure (anything other than 22.11.1-edge), CloudOS CLI will display a warning and automatically use 22.11.1-edge instead. Your job will proceed without error.</p>
 </div></blockquote>
 <p><strong>Nextflow Runtime Environment Variables</strong></p>
 <p>Use <code class="docutils literal notranslate"><span class="pre">--environment-variable</span> <span class="pre">NAME=VALUE</span></code> to export a Nextflow runtime environment variable in the job’s head node before <code class="docutils literal notranslate"><span class="pre">nextflow</span> <span class="pre">run</span></code>. Unlike <code class="docutils literal notranslate"><span class="pre">--parameter</span></code>, these are real environment variables that Nextflow reads at startup. You can use the option several times.</p>
-<p>Only Nextflow workflows support environment variables, and only the following ones:</p>
+<p>Only Nextflow workflows support environment variables, and only the ones the job’s Nextflow version accepts. The CLI gets this allowlist (the variables and their allowed values for each Nextflow version) from Lifebit Platform together with the supported versions. For example:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -1071,19 +1074,19 @@ cloudos<span class="w"> </span>workflow<span class="w"> </span>import<span class
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">NXF_SYNTAX_PARSER</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">v1</span></code> (legacy parser), <code class="docutils literal notranslate"><span class="pre">v2</span></code> (strict syntax parser)</p></td>
-<td><p>Nextflow 25.04.0 or later (<code class="docutils literal notranslate"><span class="pre">--nextflow-version</span> <span class="pre">25.04.8</span></code> or <code class="docutils literal notranslate"><span class="pre">25.10.4</span></code>)</p></td>
+<td><p>A <code class="docutils literal notranslate"><span class="pre">--nextflow-version</span></code> that accepts it, such as <code class="docutils literal notranslate"><span class="pre">latest</span></code> on AWS</p></td>
 </tr>
 </tbody>
 </table>
 </div>
 <p>For example, to run a pipeline written in the Nextflow strict syntax:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cloudos<span class="w"> </span>job<span class="w"> </span>run<span class="w"> </span>--profile<span class="w"> </span>my_profile<span class="w"> </span>--workflow-name<span class="w"> </span>my-strict-pipeline<span class="w"> </span>--nextflow-version<span class="w"> </span><span class="m">25</span>.10.4<span class="w"> </span>--environment-variable<span class="w"> </span><span class="nv">NXF_SYNTAX_PARSER</span><span class="o">=</span>v2
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cloudos<span class="w"> </span>job<span class="w"> </span>run<span class="w"> </span>--profile<span class="w"> </span>my_profile<span class="w"> </span>--workflow-name<span class="w"> </span>my-strict-pipeline<span class="w"> </span>--nextflow-version<span class="w"> </span>latest<span class="w"> </span>--environment-variable<span class="w"> </span><span class="nv">NXF_SYNTAX_PARSER</span><span class="o">=</span>v2
 </pre></div>
 </div>
-<p>The CLI checks the variables before submitting the job and stops with an error if a name is not supported, a value is not allowed or the Nextflow version is too old. In practice:</p>
+<p>The CLI checks the variables before submitting the job and stops with an error if a name is not supported, a value is not allowed or the Nextflow version doesn’t accept the variable. In practice:</p>
 <ul class="simple">
-<li><p>Set <code class="docutils literal notranslate"><span class="pre">--nextflow-version</span></code> to 25.04.8 or later. User-imported workflows default to 24.04.4, so without <code class="docutils literal notranslate"><span class="pre">--nextflow-version</span></code> the job is rejected.</p></li>
-<li><p>Azure (22.11.1-edge only), HPC (22.10.8 only) and Lifebit Platform Workflows (22.10.8) can’t use <code class="docutils literal notranslate"><span class="pre">NXF_SYNTAX_PARSER</span></code>.</p></li>
+<li><p>Set <code class="docutils literal notranslate"><span class="pre">--nextflow-version</span></code> to a version that accepts the variable. The default version of user-imported workflows may not accept it; the error lists the versions that do.</p></li>
+<li><p>Lifebit Platform Workflows (22.10.8) can’t use environment variables, and neither can execution platforms where no supported version accepts them (Azure and HPC today).</p></li>
 </ul>
 <p><code class="docutils literal notranslate"><span class="pre">cloudos</span> <span class="pre">job</span> <span class="pre">details</span></code> shows the environment variables a job ran with.</p>
 <p><strong>AWS Executor Support</strong></p>
@@ -1410,7 +1413,7 @@ Only jobs initially run with <code class="docutils literal notranslate"><span cl
 <li><p><code class="docutils literal notranslate"><span class="pre">--cost-limit</span></code>: Set a new cost limit (use -1 for no limit)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">--instance-type</span></code>: Change the master instance type</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">--job-name</span></code>: Assign a custom name to the cloned/resumed job</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">--nextflow-version</span></code>: Use a different Nextflow version</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--nextflow-version</span></code>: Use a different Nextflow version, or <code class="docutils literal notranslate"><span class="pre">latest</span></code> for the newest one Lifebit Platform supports on the job’s execution platform</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">--environment-variable</span></code>: Override or add a Nextflow runtime environment variable, e.g. <code class="docutils literal notranslate"><span class="pre">--environment-variable</span> <span class="pre">NXF_SYNTAX_PARSER=v2</span></code> (can be used multiple times, see <a class="reference internal" href="#submit-a-job"><span class="xref myst">Nextflow Runtime Environment Variables</span></a>)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">--git-branch</span></code>: Switch to a different git branch</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">--nextflow-profile</span></code>: Change the Nextflow profile</p></li>
@@ -1425,7 +1428,7 @@ Parameters can be overridden or new ones can be added using <code class="docutil
 </div></blockquote>
 <blockquote>
 <div><p>[!NOTE]
-Cloned and resumed jobs keep the environment variables of the original job. If you change <code class="docutils literal notranslate"><span class="pre">--nextflow-version</span></code> to a version that doesn’t support one of them (e.g. <code class="docutils literal notranslate"><span class="pre">NXF_SYNTAX_PARSER</span></code> with a version below 25.04.0), the command stops with an error before submitting the job.</p>
+Cloned and resumed jobs keep the environment variables of the original job. If you change <code class="docutils literal notranslate"><span class="pre">--nextflow-version</span></code> to a version that doesn’t support one of them (e.g. <code class="docutils literal notranslate"><span class="pre">NXF_SYNTAX_PARSER</span></code> with 24.04.4), the command stops with an error before submitting the job.</p>
 </div></blockquote>
 </section>
 <section id="abort-jobs">
@@ -3308,7 +3311,9 @@ status from inside a python script.</p>
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">send_job</span></code> raises a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> and does not submit the job if a variable is not supported,
-its value is not allowed or the Nextflow version is too old.</p>
+its value is not allowed or the Nextflow version doesn’t accept it. The allowlist is fetched
+from Lifebit Platform; to avoid the request, pass the versions you already have with
+<code class="docutils literal notranslate"><span class="pre">nextflow_versions=</span></code> (see <code class="docutils literal notranslate"><span class="pre">cloudos_cli.utils.nextflow_version.fetch_nextflow_versions</span></code>).</p>
 <p>To check the status:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">j_status</span> <span class="o">=</span> <span class="n">j</span><span class="o">.</span><span class="n">get_job_status</span><span class="p">(</span><span class="n">j_id</span><span class="p">,</span> <span class="n">workspace_id</span><span class="p">)</span>
 <span class="n">j_status_h</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">j_status</span><span class="o">.</span><span class="n">content</span><span class="p">)[</span><span class="s2">"status"</span><span class="p">]</span>

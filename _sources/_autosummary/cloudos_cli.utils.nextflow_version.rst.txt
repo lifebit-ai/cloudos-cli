@@ -8,5 +8,17 @@ cloudos\_cli.utils.nextflow\_version
 
    .. autosummary::
    
+      built_in_nextflow_versions
+      fetch_nextflow_versions
+      is_version_at_least
+      parse_nextflow_versions
       resolve_nextflow_version
+      version_tuple
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      NextflowVersionInfo
+      NextflowVersions
    

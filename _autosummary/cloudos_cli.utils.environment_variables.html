@@ -395,7 +395,7 @@
 <td><p>Parse 'NAME=VALUE' strings into the job payload format.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#cloudos_cli.utils.environment_variables.validate_environment_variables" title="cloudos_cli.utils.environment_variables.validate_environment_variables"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_environment_variables</span></code></a>(...[, ...])</p></td>
-<td><p>Check environment variables against the supported allowlist before submitting a job.</p></td>
+<td><p>Check environment variables against the allowlist before submitting a job.</p></td>
 </tr>
 </tbody>
 </table>
@@ -432,25 +432,55 @@ string is accepted as one variable.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="cloudos_cli.utils.environment_variables.validate_environment_variables">
-<span class="sig-prename descclassname"><span class="pre">cloudos_cli.utils.environment_variables.</span></span><span class="sig-name descname"><span class="pre">validate_environment_variables</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">environment_variables</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nextflow_version</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">workflow_type</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'nextflow'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">execution_platform</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'aws'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">version_note</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_module</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/cloudos_cli/utils/environment_variables.html#validate_environment_variables"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cloudos_cli.utils.environment_variables.validate_environment_variables" title="Link to this definition">¶</a></dt>
-<dd><p>Check environment variables against the supported allowlist before submitting a job.</p>
-<p>Mirrors the api-server validation: only Nextflow jobs, only allowlisted names,
-only allowed values and only on Nextflow versions that support the variable.</p>
+<span class="sig-prename descclassname"><span class="pre">cloudos_cli.utils.environment_variables.</span></span><span class="sig-name descname"><span class="pre">validate_environment_variables</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">environment_variables</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nextflow_version</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">workflow_type</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'nextflow'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">execution_platform</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'aws'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">version_note</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_module</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nextflow_versions</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/cloudos_cli/utils/environment_variables.html#validate_environment_variables"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cloudos_cli.utils.environment_variables.validate_environment_variables" title="Link to this definition">¶</a></dt>
+<dd><p>Check environment variables against the allowlist before submitting a job.</p>
+<p>Mirrors the api-server validation: only Nextflow jobs, only names and values the
+job’s Nextflow version accepts.</p>
+<section id="parameters">
+<h2>Parameters:<a class="headerlink" href="#parameters" title="Link to this heading">¶</a></h2>
+<dl class="simple">
+<dt>environment_variables: list</dt><dd><p>A list of {‘name’: NAME, ‘value’: VALUE} dicts, as returned by
+parse_environment_variables.</p>
+</dd>
+<dt>nextflow_version: string</dt><dd><p>The Nextflow version of the job. ‘latest’ is resolved for the execution
+platform.</p>
+</dd>
+<dt>workflow_type: string</dt><dd><p>The workflow type: ‘nextflow’, ‘wdl’ or ‘docker’.</p>
+</dd>
+<dt>execution_platform: string</dt><dd><p>The execution platform: ‘aws’, ‘azure’ or ‘hpc’.</p>
+</dd>
+<dt>version_note: string</dt><dd><p>Extra sentence added to the error when the Nextflow version doesn’t accept a
+variable, e.g. to explain that the version is a default.</p>
+</dd>
+<dt>is_module: boolean</dt><dd><p>Whether the workflow is a Lifebit Platform Workflow. Platform Workflows always
+run with a fixed Nextflow version, so environment variables can’t be used
+with them.</p>
+</dd>
+<dt>nextflow_versions: NextflowVersions</dt><dd><p>The supported versions and the variables each one accepts, as returned by
+fetch_nextflow_versions. When None, the versions built into the CLI are used.</p>
+</dd>
+</dl>
+</section>
+<section id="raises">
+<h2>Raises:<a class="headerlink" href="#raises" title="Link to this heading">¶</a></h2>
+<blockquote>
+<div><p>ValueError: With a message explaining what is wrong and how to fix it.</p>
+</div></blockquote>
+</section>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>environment_variables</strong> (<em>list</em>) – A list of {‘name’: NAME, ‘value’: VALUE} dicts, as returned by parse_environment_variables.</p></li>
-<li><p><strong>nextflow_version</strong> (<em>str</em>) – The Nextflow version of the job. ‘latest’ is resolved for the execution platform.</p></li>
-<li><p><strong>workflow_type</strong> (<em>str</em>) – The workflow type: ‘nextflow’, ‘wdl’ or ‘docker’.</p></li>
-<li><p><strong>execution_platform</strong> (<em>str</em>) – The execution platform: ‘aws’, ‘azure’ or ‘hpc’.</p></li>
-<li><p><strong>version_note</strong> (<em>str</em><em>, </em><em>optional</em>) – Extra sentence added to the error when the Nextflow version is too old,
-e.g. to explain that the version is a default.</p></li>
-<li><p><strong>is_module</strong> (<em>bool</em>) – Whether the workflow is a Lifebit Platform Workflow. Platform Workflows always run
-with a fixed Nextflow version, so environment variables can’t be used with them.</p></li>
+<li><p><strong>environment_variables</strong> (<em>list</em><em>[</em><em>dict</em><em>[</em><em>str</em><em>, </em><em>str</em><em>]</em><em>]</em>)</p></li>
+<li><p><strong>nextflow_version</strong> (<em>str</em><em> | </em><em>None</em>)</p></li>
+<li><p><strong>workflow_type</strong> (<em>str</em>)</p></li>
+<li><p><strong>execution_platform</strong> (<em>str</em>)</p></li>
+<li><p><strong>version_note</strong> (<em>str</em><em> | </em><em>None</em>)</p></li>
+<li><p><strong>is_module</strong> (<em>bool</em>)</p></li>
+<li><p><strong>nextflow_versions</strong> (<a class="reference internal" href="cloudos_cli.utils.nextflow_version.html#cloudos_cli.utils.nextflow_version.NextflowVersions" title="cloudos_cli.utils.nextflow_version.NextflowVersions"><em>NextflowVersions</em></a><em> | </em><em>None</em>)</p></li>
 </ul>
 </dd>
-<dt class="field-even">Raises<span class="colon">:</span></dt>
-<dd class="field-even"><p><strong>ValueError</strong> – With a message explaining what is wrong and how to fix it.</p>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>None</p>
 </dd>
 </dl>
 </dd></dl>

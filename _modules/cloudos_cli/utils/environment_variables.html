@@ -377,39 +377,15 @@
           <h1>Source code for cloudos_cli.utils.environment_variables</h1><div class="highlight"><pre>
 <span></span><span class="sd">"""Parsing and validation of Nextflow runtime environment variables (e.g. NXF_SYNTAX_PARSER)."""</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">cloudos_cli.constants</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">NEXTFLOW_ENVIRONMENT_VARIABLES</span><span class="p">,</span>
     <span class="n">MAX_NEXTFLOW_ENVIRONMENT_VARIABLES</span><span class="p">,</span>
-    <span class="n">AWS_NEXTFLOW_VERSIONS</span><span class="p">,</span>
-    <span class="n">AZURE_NEXTFLOW_VERSIONS</span><span class="p">,</span>
-    <span class="n">HPC_NEXTFLOW_VERSIONS</span><span class="p">,</span>
-    <span class="n">AWS_NEXTFLOW_LATEST</span><span class="p">,</span>
-    <span class="n">AZURE_NEXTFLOW_LATEST</span><span class="p">,</span>
-    <span class="n">HPC_NEXTFLOW_LATEST</span>
+    <span class="n">NEXTFLOW_LATEST</span>
 <span class="p">)</span>
-
-<span class="n">PLATFORM_NEXTFLOW_VERSIONS</span> <span class="o">=</span> <span class="p">{</span>
-    <span class="s1">'aws'</span><span class="p">:</span> <span class="p">(</span><span class="n">AWS_NEXTFLOW_VERSIONS</span><span class="p">,</span> <span class="n">AWS_NEXTFLOW_LATEST</span><span class="p">),</span>
-    <span class="s1">'azure'</span><span class="p">:</span> <span class="p">(</span><span class="n">AZURE_NEXTFLOW_VERSIONS</span><span class="p">,</span> <span class="n">AZURE_NEXTFLOW_LATEST</span><span class="p">),</span>
-    <span class="s1">'hpc'</span><span class="p">:</span> <span class="p">(</span><span class="n">HPC_NEXTFLOW_VERSIONS</span><span class="p">,</span> <span class="n">HPC_NEXTFLOW_LATEST</span><span class="p">)</span>
-<span class="p">}</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">_version_tuple</span><span class="p">(</span><span class="n">version</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Return (major, minor, patch) for a Nextflow version string, or None if it can't be parsed.</span>
-
-<span class="sd">    Suffixes such as '-edge' are ignored, so '22.11.1-edge' is (22, 11, 1).</span>
-<span class="sd">    """</span>
-    <span class="n">match</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s1">'^(\d+)\.(\d+)\.(\d+)'</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">version</span><span class="p">))</span>
-    <span class="k">if</span> <span class="n">match</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">return</span> <span class="kc">None</span>
-    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">part</span><span class="p">)</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">match</span><span class="o">.</span><span class="n">groups</span><span class="p">())</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">_is_version_at_least</span><span class="p">(</span><span class="n">version</span><span class="p">,</span> <span class="n">min_version</span><span class="p">):</span>
-    <span class="n">parsed</span> <span class="o">=</span> <span class="n">_version_tuple</span><span class="p">(</span><span class="n">version</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">parsed</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">parsed</span> <span class="o">&gt;=</span> <span class="n">_version_tuple</span><span class="p">(</span><span class="n">min_version</span><span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cloudos_cli.utils.nextflow_version</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">NextflowVersions</span><span class="p">,</span>
+    <span class="n">built_in_nextflow_versions</span>
+<span class="p">)</span>
 
 
 <div class="viewcode-block" id="parse_environment_variables">
@@ -478,75 +454,115 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_supported_names</span><span class="p">(</span><span class="n">nextflow_versions</span><span class="p">:</span> <span class="n">NextflowVersions</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+    <span class="n">names</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">info</span> <span class="ow">in</span> <span class="n">nextflow_versions</span><span class="o">.</span><span class="n">versions</span><span class="p">:</span>
+        <span class="n">names</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">info</span><span class="o">.</span><span class="n">environment_variables</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">names</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">names</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_check_name</span><span class="p">(</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">nextflow_versions</span><span class="p">:</span> <span class="n">NextflowVersions</span><span class="p">,</span>
+    <span class="n">compatible</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">compatible</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="n">platform</span> <span class="o">=</span> <span class="n">nextflow_versions</span><span class="o">.</span><span class="n">execution_platform</span>
+    <span class="n">supported_names</span> <span class="o">=</span> <span class="n">_supported_names</span><span class="p">(</span><span class="n">nextflow_versions</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">NEXTFLOW_ENVIRONMENT_VARIABLES</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">supported_names</span><span class="p">:</span>
+        <span class="c1"># A known variable on a platform where no version accepts any (Azure, HPC)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Environment variable '</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">' can't be used: the </span><span class="si">{</span><span class="n">platform</span><span class="si">}</span><span class="s2"> "</span>
+                         <span class="s2">"execution platform only supports Nextflow "</span>
+                         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">nextflow_versions</span><span class="o">.</span><span class="n">names</span><span class="p">)</span><span class="si">}</span><span class="s2">, which doesn't "</span>
+                         <span class="s2">"accept it."</span><span class="p">)</span>
+    <span class="n">supported</span> <span class="o">=</span> <span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">supported_names</span><span class="p">)</span> <span class="ow">or</span> <span class="s1">'none'</span>
+    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Environment variable '</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">' is not supported. "</span>
+                     <span class="sa">f</span><span class="s2">"Supported environment variables: </span><span class="si">{</span><span class="n">supported</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_validate_environment_variable</span><span class="p">(</span>
+    <span class="n">env_var</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span>
+    <span class="n">nextflow_version</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">nextflow_versions</span><span class="p">:</span> <span class="n">NextflowVersions</span><span class="p">,</span>
+    <span class="n">version_note</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">env_var</span><span class="p">[</span><span class="s1">'name'</span><span class="p">]</span>
+    <span class="n">value</span> <span class="o">=</span> <span class="n">env_var</span><span class="p">[</span><span class="s1">'value'</span><span class="p">]</span>
+    <span class="n">compatible</span> <span class="o">=</span> <span class="p">[</span><span class="n">info</span><span class="o">.</span><span class="n">version</span> <span class="k">for</span> <span class="n">info</span> <span class="ow">in</span> <span class="n">nextflow_versions</span><span class="o">.</span><span class="n">versions</span>
+                  <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">info</span><span class="o">.</span><span class="n">environment_variables</span><span class="p">]</span>
+    <span class="n">_check_name</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">nextflow_versions</span><span class="p">,</span> <span class="n">compatible</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">nextflow_version</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">compatible</span><span class="p">:</span>
+        <span class="n">note</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">version_note</span><span class="si">}</span><span class="s1"> '</span> <span class="k">if</span> <span class="n">version_note</span> <span class="k">else</span> <span class="s1">''</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Environment variable '</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">' is not supported by Nextflow "</span>
+                         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">nextflow_version</span><span class="si">}</span><span class="s2">, the version the job uses. </span><span class="si">{</span><span class="n">note</span><span class="si">}</span><span class="s2">"</span>
+                         <span class="s2">"Use one of these Nextflow versions: "</span>
+                         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">compatible</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+    <span class="c1"># The allowed values of the job's version (they may differ between versions)</span>
+    <span class="n">allowed_values</span> <span class="o">=</span> <span class="n">nextflow_versions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">nextflow_version</span><span class="p">)</span><span class="o">.</span><span class="n">environment_variables</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">allowed_values</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">value</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">allowed_values</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Invalid value '</span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s2">' for environment variable '</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">'. "</span>
+                         <span class="sa">f</span><span class="s2">"Allowed values: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">allowed_values</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="validate_environment_variables">
 <a class="viewcode-back" href="../../../_autosummary/cloudos_cli.utils.environment_variables.html#cloudos_cli.utils.environment_variables.validate_environment_variables">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">validate_environment_variables</span><span class="p">(</span><span class="n">environment_variables</span><span class="p">,</span> <span class="n">nextflow_version</span><span class="p">,</span>
-                                   <span class="n">workflow_type</span><span class="o">=</span><span class="s1">'nextflow'</span><span class="p">,</span> <span class="n">execution_platform</span><span class="o">=</span><span class="s1">'aws'</span><span class="p">,</span>
-                                   <span class="n">version_note</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">is_module</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Check environment variables against the supported allowlist before submitting a job.</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">validate_environment_variables</span><span class="p">(</span>
+    <span class="n">environment_variables</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]],</span>
+    <span class="n">nextflow_version</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">workflow_type</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s1">'nextflow'</span><span class="p">,</span>
+    <span class="n">execution_platform</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s1">'aws'</span><span class="p">,</span>
+    <span class="n">version_note</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">is_module</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">nextflow_versions</span><span class="p">:</span> <span class="n">NextflowVersions</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Check environment variables against the allowlist before submitting a job.</span>
 
-<span class="sd">    Mirrors the api-server validation: only Nextflow jobs, only allowlisted names,</span>
-<span class="sd">    only allowed values and only on Nextflow versions that support the variable.</span>
+<span class="sd">    Mirrors the api-server validation: only Nextflow jobs, only names and values the</span>
+<span class="sd">    job's Nextflow version accepts.</span>
 
-<span class="sd">    Parameters</span>
-<span class="sd">    ----------</span>
-<span class="sd">    environment_variables : list</span>
-<span class="sd">        A list of {'name': NAME, 'value': VALUE} dicts, as returned by parse_environment_variables.</span>
-<span class="sd">    nextflow_version : str</span>
-<span class="sd">        The Nextflow version of the job. 'latest' is resolved for the execution platform.</span>
-<span class="sd">    workflow_type : str</span>
+<span class="sd">    Parameters:</span>
+<span class="sd">    -----------</span>
+<span class="sd">    environment_variables: list</span>
+<span class="sd">        A list of {'name': NAME, 'value': VALUE} dicts, as returned by</span>
+<span class="sd">        parse_environment_variables.</span>
+<span class="sd">    nextflow_version: string</span>
+<span class="sd">        The Nextflow version of the job. 'latest' is resolved for the execution</span>
+<span class="sd">        platform.</span>
+<span class="sd">    workflow_type: string</span>
 <span class="sd">        The workflow type: 'nextflow', 'wdl' or 'docker'.</span>
-<span class="sd">    execution_platform : str</span>
+<span class="sd">    execution_platform: string</span>
 <span class="sd">        The execution platform: 'aws', 'azure' or 'hpc'.</span>
-<span class="sd">    version_note : str, optional</span>
-<span class="sd">        Extra sentence added to the error when the Nextflow version is too old,</span>
-<span class="sd">        e.g. to explain that the version is a default.</span>
-<span class="sd">    is_module : bool</span>
-<span class="sd">        Whether the workflow is a Lifebit Platform Workflow. Platform Workflows always run</span>
-<span class="sd">        with a fixed Nextflow version, so environment variables can't be used with them.</span>
+<span class="sd">    version_note: string</span>
+<span class="sd">        Extra sentence added to the error when the Nextflow version doesn't accept a</span>
+<span class="sd">        variable, e.g. to explain that the version is a default.</span>
+<span class="sd">    is_module: boolean</span>
+<span class="sd">        Whether the workflow is a Lifebit Platform Workflow. Platform Workflows always</span>
+<span class="sd">        run with a fixed Nextflow version, so environment variables can't be used</span>
+<span class="sd">        with them.</span>
+<span class="sd">    nextflow_versions: NextflowVersions</span>
+<span class="sd">        The supported versions and the variables each one accepts, as returned by</span>
+<span class="sd">        fetch_nextflow_versions. When None, the versions built into the CLI are used.</span>
 
-<span class="sd">    Raises</span>
-<span class="sd">    ------</span>
-<span class="sd">    ValueError</span>
-<span class="sd">        With a message explaining what is wrong and how to fix it.</span>
+<span class="sd">    Raises:</span>
+<span class="sd">    -------</span>
+<span class="sd">        ValueError: With a message explaining what is wrong and how to fix it.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">environment_variables</span><span class="p">:</span>
         <span class="k">return</span>
     <span class="k">if</span> <span class="n">workflow_type</span> <span class="o">!=</span> <span class="s1">'nextflow'</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s1">'Environment variables are only supported for Nextflow workflows. '</span>
-                         <span class="sa">f</span><span class="s1">'This workflow is of type </span><span class="se">\'</span><span class="si">{</span><span class="n">workflow_type</span><span class="si">}</span><span class="se">\'</span><span class="s1">.'</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s1">'Environment variables are only supported for Nextflow '</span>
+                         <span class="sa">f</span><span class="s1">'workflows. This workflow is of type </span><span class="se">\'</span><span class="si">{</span><span class="n">workflow_type</span><span class="si">}</span><span class="se">\'</span><span class="s1">.'</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">is_module</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s1">'Environment variables can</span><span class="se">\'</span><span class="s1">t be used with Lifebit Platform Workflows, '</span>
-                         <span class="s1">'which always run with a fixed Nextflow version.'</span><span class="p">)</span>
-    <span class="n">platform_versions</span><span class="p">,</span> <span class="n">platform_latest</span> <span class="o">=</span> <span class="n">PLATFORM_NEXTFLOW_VERSIONS</span><span class="o">.</span><span class="n">get</span><span class="p">(</span>
-        <span class="n">execution_platform</span><span class="p">,</span> <span class="n">PLATFORM_NEXTFLOW_VERSIONS</span><span class="p">[</span><span class="s1">'aws'</span><span class="p">])</span>
-    <span class="k">if</span> <span class="n">nextflow_version</span> <span class="o">==</span> <span class="s1">'latest'</span><span class="p">:</span>
-        <span class="n">nextflow_version</span> <span class="o">=</span> <span class="n">platform_latest</span>
-    <span class="n">supported_names</span> <span class="o">=</span> <span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">NEXTFLOW_ENVIRONMENT_VARIABLES</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s1">'Environment variables can</span><span class="se">\'</span><span class="s1">t be used with Lifebit Platform '</span>
+                         <span class="s1">'Workflows, which always run with a fixed Nextflow version.'</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">nextflow_versions</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">nextflow_versions</span> <span class="o">=</span> <span class="n">built_in_nextflow_versions</span><span class="p">(</span><span class="n">execution_platform</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">nextflow_version</span> <span class="o">==</span> <span class="n">NEXTFLOW_LATEST</span><span class="p">:</span>
+        <span class="n">nextflow_version</span> <span class="o">=</span> <span class="n">nextflow_versions</span><span class="o">.</span><span class="n">latest</span>
     <span class="k">for</span> <span class="n">env_var</span> <span class="ow">in</span> <span class="n">environment_variables</span><span class="p">:</span>
-        <span class="n">name</span> <span class="o">=</span> <span class="n">env_var</span><span class="p">[</span><span class="s1">'name'</span><span class="p">]</span>
-        <span class="n">value</span> <span class="o">=</span> <span class="n">env_var</span><span class="p">[</span><span class="s1">'value'</span><span class="p">]</span>
-        <span class="n">definition</span> <span class="o">=</span> <span class="n">NEXTFLOW_ENVIRONMENT_VARIABLES</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">definition</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Environment variable '</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">' is not supported. "</span>
-                             <span class="sa">f</span><span class="s2">"Supported environment variables: </span><span class="si">{</span><span class="n">supported_names</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
-        <span class="n">allowed_values</span> <span class="o">=</span> <span class="n">definition</span><span class="p">[</span><span class="s1">'allowed_values'</span><span class="p">]</span>
-        <span class="k">if</span> <span class="n">value</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">allowed_values</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Invalid value '</span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s2">' for environment variable '</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">'. "</span>
-                             <span class="sa">f</span><span class="s2">"Allowed values: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">allowed_values</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
-        <span class="n">min_version</span> <span class="o">=</span> <span class="n">definition</span><span class="p">[</span><span class="s1">'min_nextflow_version'</span><span class="p">]</span>
-        <span class="n">compatible</span> <span class="o">=</span> <span class="p">[</span><span class="n">v</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">platform_versions</span> <span class="k">if</span> <span class="n">_is_version_at_least</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">min_version</span><span class="p">)]</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">compatible</span><span class="p">:</span>
-            <span class="c1"># The platform has no compatible version (e.g. Azure, HPC): reject whatever</span>
-            <span class="c1"># version was requested, as the job can't run with a newer one there</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Environment variable '</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">' requires Nextflow </span><span class="si">{</span><span class="n">min_version</span><span class="si">}</span><span class="s2"> or later. "</span>
-                             <span class="sa">f</span><span class="s2">"The </span><span class="si">{</span><span class="n">execution_platform</span><span class="si">}</span><span class="s2"> execution platform only supports Nextflow "</span>
-                             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">platform_versions</span><span class="p">)</span><span class="si">}</span><span class="s2">, so '</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">' can't be used there."</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_version_at_least</span><span class="p">(</span><span class="n">nextflow_version</span><span class="p">,</span> <span class="n">min_version</span><span class="p">):</span>
-            <span class="n">note</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">version_note</span><span class="si">}</span><span class="s1"> '</span> <span class="k">if</span> <span class="n">version_note</span> <span class="k">else</span> <span class="s1">''</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Environment variable '</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">' requires Nextflow </span><span class="si">{</span><span class="n">min_version</span><span class="si">}</span><span class="s2"> or later, "</span>
-                             <span class="sa">f</span><span class="s2">"but the job uses Nextflow </span><span class="si">{</span><span class="n">nextflow_version</span><span class="si">}</span><span class="s2">. </span><span class="si">{</span><span class="n">note</span><span class="si">}</span><span class="s2">"</span>
-                             <span class="sa">f</span><span class="s2">"Use one of these Nextflow versions: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">compatible</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span></div>
+        <span class="n">_validate_environment_variable</span><span class="p">(</span><span class="n">env_var</span><span class="p">,</span> <span class="n">nextflow_version</span><span class="p">,</span> <span class="n">nextflow_versions</span><span class="p">,</span>
+                                       <span class="n">version_note</span><span class="p">)</span></div>
 
 </pre></div>
         </article>
