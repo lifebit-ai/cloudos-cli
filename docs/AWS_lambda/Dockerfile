@@ -1,5 +1,5 @@
 # Use AWS Lambda Python base image
-FROM public.ecr.aws/lambda/python:3.10
+FROM public.ecr.aws/lambda/python:3.10@sha256:ac09f5ae9428bf2a3634cc8c459d8ae215579a08865abed5673cccf54dc08b20
 
 # Install system dependencies
 RUN yum update -y && \
