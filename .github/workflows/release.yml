@@ -267,7 +267,7 @@ jobs:
           echo "Pushed ${QUAY_REPO}:latest"
 
       - name: Create GitHub Release with auto-generated notes
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ needs.check.outputs.git_tag }}
           name: Release ${{ needs.check.outputs.git_tag }}
