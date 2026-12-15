@@ -1,38 +1,14 @@
 """Parsing and validation of Nextflow runtime environment variables (e.g. NXF_SYNTAX_PARSER)."""
 
-import re
 from cloudos_cli.constants import (
     NEXTFLOW_ENVIRONMENT_VARIABLES,
     MAX_NEXTFLOW_ENVIRONMENT_VARIABLES,
-    AWS_NEXTFLOW_VERSIONS,
-    AZURE_NEXTFLOW_VERSIONS,
-    HPC_NEXTFLOW_VERSIONS,
-    AWS_NEXTFLOW_LATEST,
-    AZURE_NEXTFLOW_LATEST,
-    HPC_NEXTFLOW_LATEST
+    NEXTFLOW_LATEST
 )
-
-PLATFORM_NEXTFLOW_VERSIONS = {
-    'aws': (AWS_NEXTFLOW_VERSIONS, AWS_NEXTFLOW_LATEST),
-    'azure': (AZURE_NEXTFLOW_VERSIONS, AZURE_NEXTFLOW_LATEST),
-    'hpc': (HPC_NEXTFLOW_VERSIONS, HPC_NEXTFLOW_LATEST)
-}
-
-
-def _version_tuple(version):
-    """Return (major, minor, patch) for a Nextflow version string, or None if it can't be parsed.
-
-    Suffixes such as '-edge' are ignored, so '22.11.1-edge' is (22, 11, 1).
-    """
-    match = re.match(r'^(\d+)\.(\d+)\.(\d+)', str(version))
-    if match is None:
-        return None
-    return tuple(int(part) for part in match.groups())
-
-
-def _is_version_at_least(version, min_version):
-    parsed = _version_tuple(version)
-    return parsed is not None and parsed >= _version_tuple(min_version)
+from cloudos_cli.utils.nextflow_version import (
+    NextflowVersions,
+    built_in_nextflow_versions
+)
 
 
 def parse_environment_variables(environment_variable):
@@ -95,70 +71,110 @@ def merge_environment_variables(original, overrides):
     return merged
 
 
-def validate_environment_variables(environment_variables, nextflow_version,
-                                   workflow_type='nextflow', execution_platform='aws',
-                                   version_note=None, is_module=False):
-    """Check environment variables against the supported allowlist before submitting a job.
+def _supported_names(nextflow_versions: NextflowVersions) -> list[str]:
+    names = []
+    for info in nextflow_versions.versions:
+        names.extend(name for name in info.environment_variables if name not in names)
+    return names
 
-    Mirrors the api-server validation: only Nextflow jobs, only allowlisted names,
-    only allowed values and only on Nextflow versions that support the variable.
 
-    Parameters
-    ----------
-    environment_variables : list
-        A list of {'name': NAME, 'value': VALUE} dicts, as returned by parse_environment_variables.
-    nextflow_version : str
-        The Nextflow version of the job. 'latest' is resolved for the execution platform.
-    workflow_type : str
+def _check_name(
+    name: str,
+    nextflow_versions: NextflowVersions,
+    compatible: list[str]
+) -> None:
+    if compatible:
+        return
+    platform = nextflow_versions.execution_platform
+    supported_names = _supported_names(nextflow_versions)
+    if name in NEXTFLOW_ENVIRONMENT_VARIABLES and not supported_names:
+        # A known variable on a platform where no version accepts any (Azure, HPC)
+        raise ValueError(f"Environment variable '{name}' can't be used: the {platform} "
+                         "execution platform only supports Nextflow "
+                         f"{', '.join(nextflow_versions.names)}, which doesn't "
+                         "accept it.")
+    supported = ', '.join(supported_names) or 'none'
+    raise ValueError(f"Environment variable '{name}' is not supported. "
+                     f"Supported environment variables: {supported}.")
+
+
+def _validate_environment_variable(
+    env_var: dict[str, str],
+    nextflow_version: str | None,
+    nextflow_versions: NextflowVersions,
+    version_note: str | None
+) -> None:
+    name = env_var['name']
+    value = env_var['value']
+    compatible = [info.version for info in nextflow_versions.versions
+                  if name in info.environment_variables]
+    _check_name(name, nextflow_versions, compatible)
+    if nextflow_version not in compatible:
+        note = f'{version_note} ' if version_note else ''
+        raise ValueError(f"Environment variable '{name}' is not supported by Nextflow "
+                         f"{nextflow_version}, the version the job uses. {note}"
+                         "Use one of these Nextflow versions: "
+                         f"{', '.join(compatible)}.")
+    # The allowed values of the job's version (they may differ between versions)
+    allowed_values = nextflow_versions.get(nextflow_version).environment_variables[name]
+    if allowed_values is not None and value not in allowed_values:
+        raise ValueError(f"Invalid value '{value}' for environment variable '{name}'. "
+                         f"Allowed values: {', '.join(allowed_values)}.")
+
+
+def validate_environment_variables(
+    environment_variables: list[dict[str, str]],
+    nextflow_version: str | None,
+    workflow_type: str = 'nextflow',
+    execution_platform: str = 'aws',
+    version_note: str | None = None,
+    is_module: bool = False,
+    nextflow_versions: NextflowVersions | None = None
+) -> None:
+    """Check environment variables against the allowlist before submitting a job.
+
+    Mirrors the api-server validation: only Nextflow jobs, only names and values the
+    job's Nextflow version accepts.
+
+    Parameters:
+    -----------
+    environment_variables: list
+        A list of {'name': NAME, 'value': VALUE} dicts, as returned by
+        parse_environment_variables.
+    nextflow_version: string
+        The Nextflow version of the job. 'latest' is resolved for the execution
+        platform.
+    workflow_type: string
         The workflow type: 'nextflow', 'wdl' or 'docker'.
-    execution_platform : str
+    execution_platform: string
         The execution platform: 'aws', 'azure' or 'hpc'.
-    version_note : str, optional
-        Extra sentence added to the error when the Nextflow version is too old,
-        e.g. to explain that the version is a default.
-    is_module : bool
-        Whether the workflow is a Lifebit Platform Workflow. Platform Workflows always run
-        with a fixed Nextflow version, so environment variables can't be used with them.
+    version_note: string
+        Extra sentence added to the error when the Nextflow version doesn't accept a
+        variable, e.g. to explain that the version is a default.
+    is_module: boolean
+        Whether the workflow is a Lifebit Platform Workflow. Platform Workflows always
+        run with a fixed Nextflow version, so environment variables can't be used
+        with them.
+    nextflow_versions: NextflowVersions
+        The supported versions and the variables each one accepts, as returned by
+        fetch_nextflow_versions. When None, the versions built into the CLI are used.
 
-    Raises
-    ------
-    ValueError
-        With a message explaining what is wrong and how to fix it.
+    Raises:
+    -------
+        ValueError: With a message explaining what is wrong and how to fix it.
     """
     if not environment_variables:
         return
     if workflow_type != 'nextflow':
-        raise ValueError('Environment variables are only supported for Nextflow workflows. '
-                         f'This workflow is of type \'{workflow_type}\'.')
+        raise ValueError('Environment variables are only supported for Nextflow '
+                         f'workflows. This workflow is of type \'{workflow_type}\'.')
     if is_module:
-        raise ValueError('Environment variables can\'t be used with Lifebit Platform Workflows, '
-                         'which always run with a fixed Nextflow version.')
-    platform_versions, platform_latest = PLATFORM_NEXTFLOW_VERSIONS.get(
-        execution_platform, PLATFORM_NEXTFLOW_VERSIONS['aws'])
-    if nextflow_version == 'latest':
-        nextflow_version = platform_latest
-    supported_names = ', '.join(NEXTFLOW_ENVIRONMENT_VARIABLES)
+        raise ValueError('Environment variables can\'t be used with Lifebit Platform '
+                         'Workflows, which always run with a fixed Nextflow version.')
+    if nextflow_versions is None:
+        nextflow_versions = built_in_nextflow_versions(execution_platform)
+    if nextflow_version == NEXTFLOW_LATEST:
+        nextflow_version = nextflow_versions.latest
     for env_var in environment_variables:
-        name = env_var['name']
-        value = env_var['value']
-        definition = NEXTFLOW_ENVIRONMENT_VARIABLES.get(name)
-        if definition is None:
-            raise ValueError(f"Environment variable '{name}' is not supported. "
-                             f"Supported environment variables: {supported_names}.")
-        allowed_values = definition['allowed_values']
-        if value not in allowed_values:
-            raise ValueError(f"Invalid value '{value}' for environment variable '{name}'. "
-                             f"Allowed values: {', '.join(allowed_values)}.")
-        min_version = definition['min_nextflow_version']
-        compatible = [v for v in platform_versions if _is_version_at_least(v, min_version)]
-        if not compatible:
-            # The platform has no compatible version (e.g. Azure, HPC): reject whatever
-            # version was requested, as the job can't run with a newer one there
-            raise ValueError(f"Environment variable '{name}' requires Nextflow {min_version} or later. "
-                             f"The {execution_platform} execution platform only supports Nextflow "
-                             f"{', '.join(platform_versions)}, so '{name}' can't be used there.")
-        if not _is_version_at_least(nextflow_version, min_version):
-            note = f'{version_note} ' if version_note else ''
-            raise ValueError(f"Environment variable '{name}' requires Nextflow {min_version} or later, "
-                             f"but the job uses Nextflow {nextflow_version}. {note}"
-                             f"Use one of these Nextflow versions: {', '.join(compatible)}.")
+        _validate_environment_variable(env_var, nextflow_version, nextflow_versions,
+                                       version_note)

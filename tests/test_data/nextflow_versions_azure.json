@@ -1,0 +1,10 @@
+{
+  "defaultVersion": "22.11.1-edge",
+  "nextflowVersions": [
+    {
+      "title": "22.11.1-edge",
+      "version": "22.11.1-edge",
+      "environmentVariables": []
+    }
+  ]
+}
