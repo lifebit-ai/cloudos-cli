@@ -1,0 +1,113 @@
+#!/bin/bash
+# Make a UBI-based image usable as an Azure Batch task container (Nextflow's nf-azure executor).
+#
+# nf-azure starts every task container with `-v /etc/ssl/certs:/etc/ssl/certs:ro -v /etc/pki:/etc/pki:ro`
+# (AzBatchService.createTask: "mount host certificates otherwise `azcopy` fails"). On UBI that breaks the image:
+#   - /etc/ssl/certs is a symlink to /etc/pki/tls/certs, so the runtime can't create that mount point inside the
+#     read-only /etc/pki and the container never starts (the task fails in seconds; Nextflow: "Cannot read exit
+#     status", no .exitcode);
+#   - with /etc/pki replaced by the host's (empty on Ubuntu nodes), OpenSSL loses /etc/pki/tls/openssl.cnf, and with
+#     it FIPS mode, and every trust store under /etc/pki (CA bundle, Java cacerts, conda's cacert.pem links) is gone.
+# Debian/Ubuntu images are unaffected: their /etc/ssl/certs is a real directory and nothing they need is in /etc/pki.
+#
+# Run as root as the LAST step of the final stage (after every package and conda environment is installed). It:
+#   1. makes /etc/ssl/certs a real directory holding a copy of the CA bundle as ca-certificates.crt (on Azure the
+#      node's bundle, under the same name, is mounted over it);
+#   2. copies openssl.cnf to /usr/local/etc/ssl/openssl.cnf, with its openssl.d include moved there too, so OpenSSL
+#      keeps its configuration (FIPS provider, crypto policy) when /etc/pki is hidden;
+#   3. re-points links into /etc/pki that are trust stores (conda */ssl/cacert.pem, /etc/ssl/cert.pem, the JDK's
+#      lib/security/cacerts) to copies outside /etc/pki.
+#   4. keeps rpm out of /etc/ssl/certs (%_netsharedpath, in /etc/rpm/macros.fips-azure-batch-compat): it is the
+#      ca-certificates package's link, and rpm can't replace the directory made in step 1 with it, so any later
+#      dnf transaction that updates or reinstalls ca-certificates would fail to unpack the package.
+# A dnf step after this one that updates ca-certificates resets /etc/ssl/cert.pem to its link into /etc/pki and
+# leaves the copied bundle stale: an image built FROM one with this step must run fips-azure-batch-compat again
+# after its own dnf steps.
+# The node's bundle must be named ca-certificates.crt. It is on Debian/Ubuntu nodes, and nf-azure's default pool
+# image is Ubuntu (no Lifebit pipeline sets another); a RHEL-family node would mount ca-bundle.crt there instead,
+# and every CA path below would be missing.
+# The Dockerfile must also set (they can't be set from here):
+#   ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+#       GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt OPENSSL_CONF=/usr/local/etc/ssl/openssl.cnf
+# SSL_CERT_FILE covers Python's ssl and other OpenSSL clients using the default paths. libcurl ignores it: UBI's
+# (htslib's bcftools, tabix and bgzip, the curl tool) has a CA path under /etc/pki compiled in, and conda's uses
+# <prefix>/ssl/cacert.pem (re-pointed in step 3). htslib and curl read CURL_CA_BUNDLE, and git reads GIT_SSL_CAINFO.
+#
+# Canonical copy: scripts/fips/fips-azure-batch-compat. Every image folder carries an identical copy (each folder is
+# its own build context); the "FIPS hardening script drift" workflow compares them.
+#
+# Usage: fips-azure-batch-compat   (no arguments)
+set -euo pipefail
+
+etc_ssl=/usr/local/etc/ssl
+bundle=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
+java_store=/etc/pki/ca-trust/extracted/java/cacerts
+test -s "$bundle" || { echo "fips-azure-batch-compat: no CA bundle at $bundle" >&2; exit 1; }
+
+# 1. A real /etc/ssl/certs with its own copy of the bundle.
+if [ -L /etc/ssl/certs ]; then rm /etc/ssl/certs; fi
+mkdir -p /etc/ssl/certs
+cp "$bundle" /etc/ssl/certs/ca-certificates.crt
+chmod 644 /etc/ssl/certs/ca-certificates.crt
+
+# 2. OpenSSL's configuration outside /etc/pki.
+mkdir -p "$etc_ssl/openssl.d"
+sed 's|^\.include /etc/pki/tls/openssl\.d$|.include /usr/local/etc/ssl/openssl.d|' /etc/pki/tls/openssl.cnf \
+    > "$etc_ssl/openssl.cnf"
+grep -qx '\.include /usr/local/etc/ssl/openssl\.d' "$etc_ssl/openssl.cnf" \
+    || { echo "fips-azure-batch-compat: openssl.cnf has no '.include /etc/pki/tls/openssl.d' line" >&2; exit 1; }
+cp -a /etc/pki/tls/openssl.d/. "$etc_ssl/openssl.d/"
+if [ -s "$java_store" ]; then
+    mkdir -p "$etc_ssl/java"
+    cp "$java_store" "$etc_ssl/java/cacerts"
+    chmod 644 "$etc_ssl/java/cacerts"
+fi
+
+# 3. Trust-store links into /etc/pki (absolute or relative) now point to the copies.
+# Every search writes to a file first and its exit status is checked, so a traversal error (an unreadable directory, a
+# filesystem error) fails the build instead of passing as "no links found".
+links="$(mktemp)"
+trap 'rm -f "$links"' EXIT
+list_links() {
+    find / -xdev -type l ! -path '/etc/pki/*' ! -path '/proc/*' ! -path '/sys/*' -print0 > "$links" \
+        || { echo "fips-azure-batch-compat: searching the filesystem for links failed" >&2; exit 1; }
+}
+resolve() {
+    readlink -m "$1" || { echo "fips-azure-batch-compat: cannot resolve $1" >&2; exit 1; }
+}
+
+list_links
+repointed=0
+while IFS= read -r -d '' link; do
+    target="$(resolve "$link")"
+    case "$target" in
+        "$bundle" | /etc/pki/tls/certs/ca-bundle.crt | /etc/pki/tls/cert.pem)
+            ln -sfn /etc/ssl/certs/ca-certificates.crt "$link"; repointed=$((repointed + 1)) ;;
+        "$java_store" | /etc/pki/java/cacerts)
+            test -s "$etc_ssl/java/cacerts" || { echo "fips-azure-batch-compat: $link -> $target, no Java store" >&2; exit 1; }
+            ln -sfn "$etc_ssl/java/cacerts" "$link"; repointed=$((repointed + 1)) ;;
+    esac
+done < "$links"
+
+# Nothing outside /etc/pki may still resolve into a trust store there (searched again, after the changes above).
+list_links
+left=""
+while IFS= read -r -d '' link; do
+    target="$(resolve "$link")"
+    case "$target" in
+        /etc/pki/ca-trust/extracted/* | /etc/pki/tls/cert* | /etc/pki/tls/certs/* | /etc/pki/java/*)
+            left="$left $link -> $target;" ;;
+    esac
+done < "$links"
+if [ -n "$left" ]; then echo "fips-azure-batch-compat: links still resolve into /etc/pki:$left" >&2; exit 1; fi
+
+# 4. rpm must leave the /etc/ssl/certs directory alone (it would try to put ca-certificates' link back and fail).
+mkdir -p /etc/rpm
+echo '%_netsharedpath /etc/ssl/certs' > /etc/rpm/macros.fips-azure-batch-compat
+case ":$(rpm --eval '%_netsharedpath'):" in
+    *:/etc/ssl/certs:*) ;;
+    *) echo "fips-azure-batch-compat: rpm's %_netsharedpath is '$(rpm --eval '%_netsharedpath')'," \
+           "another macro file overrides it" >&2; exit 1 ;;
+esac
+
+echo "fips-azure-batch-compat: /etc/ssl/certs is a directory, OpenSSL config in $etc_ssl, $repointed trust-store links re-pointed"

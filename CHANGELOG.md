@@ -1,12 +1,66 @@
 ## lifebit-ai/cloudos-cli: changelog
 
-## v2.99.4 (2026-11-02)
+## v2.102.1 (2026-12-15)
 
 ### Fix:
 
 - Error messages are printed as plain text: rich markup in them (e.g. `[link=...]` from a file name or server response) is no longer interpreted, and stray brackets no longer raise a `MarkupError` instead of the real error. Terminal control characters (e.g. escape sequences) are removed from them
 - `datasets ls` prints file and folder names, owners and storage paths as plain text, without interpreting rich markup or printing terminal control characters
 - Log files no longer contain URL query strings from `urllib3` debug records, which can hold presigned URL signatures (`X-Amz-Signature`, Azure `sig=`) and session tokens: the query is written as `?***`
+
+## v2.102.0 (2026-12-07)
+
+### Feat:
+
+- `job run`, `job clone` and `job resume` get the supported Nextflow versions from Lifebit Platform (`GET /api/v1/jobs/nextflow/versions`) for the execution platform, instead of a fixed list in the CLI. A version added to Lifebit Platform, such as `26.04.6` on AWS, can be used without a CLI release
+- `--nextflow-version` takes any value; an unsupported version stops with an error that lists the versions Lifebit Platform supports
+- The allowlist of `--environment-variable` (names and allowed values for each Nextflow version) comes from the same endpoint
+- If the versions can't be fetched, the CLI shows a warning and uses its built-in list, which now includes `26.04.6`
+- Python SDK: `Job.send_job(..., nextflow_versions=...)`, `Cloudos.get_nextflow_versions()` and `cloudos_cli.utils.nextflow_version.fetch_nextflow_versions()`
+
+### Fix:
+
+- `--nextflow-version 26.04.6` was rejected on AWS
+- `--nextflow-version latest` used 25.10.4 instead of the newest version Lifebit Platform supports (`26.04.6` on AWS)
+- `job clone` and `job resume` sent `latest` to the API unresolved; it is now resolved to the newest supported version
+- `job clone` and `job resume` of a Lifebit Platform Workflow job now keep its fixed Nextflow version (22.10.8, or 22.11.1-edge on Azure) and reject `--environment-variable`, as `job run` does
+- The request for the supported Nextflow versions has a timeout (10 s to connect, 30 s to read, 2 retries), so a server that doesn't answer leads to the built-in list instead of a hang
+- A non-JSON response, an entry without a valid `version`, or an invalid `allowedValues` or `defaultVersion` from the versions endpoint leads to the built-in list instead of an error
+- Without `--nextflow-version`, user-imported workflows on AWS keep using 24.04.4 while Lifebit Platform supports it, and its default version otherwise
+- When a Lifebit Platform Workflow runs with its fixed Nextflow version (22.10.8, or 22.11.1-edge on Azure) instead of the requested one, the warning now shows the requested version
+
+## v2.101.1 (2026-12-01)
+
+### Fix:
+
+- The Docker image (`quay.io/lifebitaiorg/cloudos-cli:v2.101.1` and `:latest`) now runs as an Azure Batch task container. Nextflow's Azure Batch executor mounts the node's `/etc/ssl/certs` and `/etc/pki` read-only into the container; in the UBI-based v2.101.0 image `/etc/ssl/certs` is a link into `/etc/pki`, so the container couldn't start (Nextflow: "Cannot read exit status"), and OpenSSL would have lost its config, and FIPS mode. `/etc/ssl/certs` is now a directory with a copy of the CA bundle, OpenSSL reads `/usr/local/etc/ssl/openssl.cnf` (`OPENSSL_CONF`), and `SSL_CERT_FILE`, `CURL_CA_BUNDLE` and `GIT_SSL_CAINFO` are `/etc/ssl/certs/ca-certificates.crt` (`requests`, and so the CLI, reads `CURL_CA_BUNDLE`). rpm is kept out of `/etc/ssl/certs`, so `dnf` can still update `ca-certificates`; images built `FROM` this one must re-run `fips-azure-batch-compat` after their own `dnf` or `update-ca-trust` steps. See `docker/fips/README.md`. The CLI code is unchanged
+
+## v2.101.0 (2026-11-16)
+
+### Feat:
+
+- The Docker image (`quay.io/lifebitaiorg/cloudos-cli:v2.101.0` and `:latest`) is now built for FIPS: every HTTPS call the CLI makes goes through Red Hat's OpenSSL FIPS provider when the host is in FIPS mode: module `3.0.7-cda111b5812c30d4`, on FIPS 140-3 certificate CMVP #5573, whose tested environments are RHEL 9 (validation on RHEL 10 is unconfirmed: Red Hat lists RHEL 10.2 as TBD). On other hosts every algorithm OpenSSL offers works, except `hashlib.blake2b`/`blake2s` and `hashlib.new("blake2b")`, which raise `ValueError` on every host (CPython's `_blake2` is removed); use `hashlib.new("blake2b512")`/`hashlib.new("blake2s256")` instead. See `docker/fips/README.md`
+- `docker/fips/smoketest.sh` checks the image in forced FIPS mode (`OPENSSL_FORCE_FIPS_MODE=1`): the CLI starts, Python only loads the system `libcrypto`, the certified provider is installed and loads, and MD5, HMAC-MD5 and BLAKE2 are refused. The release and the PR image scan run it, so a dependency change that undoes the FIPS hardening fails the build
+
+### Breaking (Docker image only):
+
+- The image is based on Red Hat UBI 10.3 instead of `condaforge/miniforge3` (Ubuntu 24.04). Ubuntu tools such as `apt-get`, `dpkg`, `perl`, `cmp`/`diff` and `hostname` are no longer in the image, nor are `wget`, `git` and `tini`, which the `condaforge/miniforge3` base added (`curl` is there). Images built on top of it must install OS packages with `dnf`, and pipelines that run their own shell commands in it need checking for these tools
+- Python 3.13 instead of 3.14 in the image, the newest version whose hashing can be kept inside the FIPS module. The `pip` package still supports Python >= 3.11
+- The CLI, `environment.yml`, `PATH`, `LANG`/`LC_ALL`, `CMD` and `ENTRYPOINT` are unchanged
+
+## v2.100.0 (2026-11-13)
+
+### Feat:
+
+- `job run`, `job clone` and `job resume` accept `--environment-variable NAME=VALUE` to export a Nextflow runtime environment variable before `nextflow run`. The option can be repeated. The only supported variable is `NXF_SYNTAX_PARSER` (`v1` legacy parser, `v2` strict syntax parser), which requires Nextflow 25.04.0 or later
+- The Python SDK accepts the same variables with `Job.send_job(..., environment_variable=('NXF_SYNTAX_PARSER=v2',))`, and `Job.clone_or_resume_job(..., environment_variable=...)`
+- The CLI and SDK check the variables before submitting and stop with a clear error for an unsupported name, a value other than the allowed ones, a Nextflow version that is too old, a non-Nextflow workflow, a Lifebit Platform Workflow, or Azure/HPC (whose only Nextflow versions are older than 25.04.0). Without `--nextflow-version`, user-imported workflows use 24.04.4, and the error says so
+- `job clone` and `job resume` keep the environment variables of the original job; `--environment-variable` replaces the variable with the same name or adds a new one
+- `job details` shows the environment variables a job ran with
+
+### Breaking:
+
+- Python 3.11 or later is now required (was 3.9). Python 3.9 is end of life and GitHub's Ubuntu 26.04 runners no longer provide it, so CI now runs on Python 3.11
 
 ## v2.99.3 (2026-10-30)
 

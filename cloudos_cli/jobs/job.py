@@ -13,6 +13,13 @@ from urllib.parse import urlparse
 import base64
 import re
 from cloudos_cli.utils.array_job import classify_pattern, get_file_or_folder_id, extract_project
+from cloudos_cli.utils.environment_variables import (
+    parse_environment_variables,
+    merge_environment_variables,
+    validate_environment_variables
+)
+from cloudos_cli.utils.nextflow_version import fetch_nextflow_versions, resolve_nextflow_version
+from cloudos_cli.constants import PLATFORM_WORKFLOW_GROUPS
 import os
 import click
 from datetime import datetime
@@ -483,7 +490,9 @@ class Job(Cloudos):
                                  docker_login,
                                  command,
                                  cpus,
-                                 memory):
+                                 memory,
+                                 environment_variable=None,
+                                 nextflow_versions=None):
         """Converts a job config file into a json formatted dict.
 
         Parameters
@@ -568,13 +577,24 @@ class Job(Cloudos):
             The number of CPUs to use for the bash jobs task's master node.
         memory : int
             The amount of memory, in GB, to use for the bash job task's master node.
-
+        environment_variable : tuple, optional
+            Nextflow runtime environment variables to export before `nextflow run`, in the
+            form ('NXF_SYNTAX_PARSER=v2',). Only supported for Nextflow workflows.
+        nextflow_versions : NextflowVersions, optional
+            The Nextflow versions supported on the execution platform, used to check the
+            environment variables. When None, the versions built into the CLI are used.
 
         Returns
         -------
         params : dict
             A JSON formatted dict.
         """
+        environment_variables = parse_environment_variables(environment_variable)
+        validate_environment_variables(environment_variables, nextflow_version,
+                                       workflow_type=workflow_type,
+                                       execution_platform=execution_platform,
+                                       is_module=is_module,
+                                       nextflow_versions=nextflow_versions)
         workflow_params = []
         if workflow_type == 'wdl':
             # This is required as non-resumable jobs fails always using WDL workflows.
@@ -652,6 +672,8 @@ class Job(Cloudos):
             params.update(params_file_payload)
         if workflow_type != 'docker':
             params["nextflowVersion"] = nextflow_version
+        if environment_variables:
+            params["environmentVariables"] = environment_variables
         if execution_platform != 'hpc':
             params['masterInstance'] = {
                 "requestedInstance": {
@@ -731,7 +753,9 @@ class Job(Cloudos):
                  verify=True,
                  command=None,
                  cpus=1,
-                 memory=4):
+                 memory=4,
+                 environment_variable=(),
+                 nextflow_versions=None):
         """Send a job to Lifebit Platform.
 
         Parameters
@@ -813,6 +837,15 @@ class Job(Cloudos):
             The number of CPUs to use for the bash jobs task's master node.
         memory : int
             The amount of memory, in GB, to use for the bash job task's master node.
+        environment_variable : tuple, optional
+            Nextflow runtime environment variables to export before `nextflow run`, in the
+            form ('NXF_SYNTAX_PARSER=v2',). Only supported for Nextflow workflows. Each name
+            must be supported for the selected nextflow_version, otherwise a ValueError is
+            raised and the job is not submitted.
+        nextflow_versions : NextflowVersions, optional
+            The Nextflow versions supported on the execution platform, as returned by
+            cloudos_cli.utils.nextflow_version.fetch_nextflow_versions. When None and
+            environment variables are given, they are fetched from Lifebit Platform.
 
         Returns
         -------
@@ -829,6 +862,11 @@ class Job(Cloudos):
             "Content-type": "application/json",
             "apikey": apikey
         }
+        if (environment_variable and nextflow_versions is None and workflow_type == 'nextflow'
+                and not is_module):
+            nextflow_versions = fetch_nextflow_versions(self, workspace_id=workspace_id,
+                                                        execution_platform=execution_platform,
+                                                        verify=verify)
         params = self.convert_nextflow_to_json(job_config,
                                                params_file,
                                                parameter,
@@ -863,7 +901,9 @@ class Job(Cloudos):
                                                docker_login,
                                                command=command,
                                                cpus=cpus,
-                                               memory=memory)
+                                               memory=memory,
+                                               environment_variable=environment_variable,
+                                               nextflow_versions=nextflow_versions)
         r = retry_requests_post("{}/api/v2/jobs?teamId={}".format(cloudos_url,
                                                                   workspace_id),
                                 data=json.dumps(params), headers=headers, verify=verify)
@@ -1271,6 +1311,28 @@ class Job(Cloudos):
         else:
             raise ValueError(f"Field '{field}' not found in endpoint 'jobs'.")
 
+    def get_source_workflow(
+        self,
+        job_id: str,
+        verify: bool | str = True
+    ) -> tuple[str | None, bool]:
+        """Return a job's workflow name and whether it is a Lifebit Platform Workflow.
+
+        Parameters:
+        -----------
+        job_id: string
+            The Lifebit Platform job id.
+        verify: boolean or string
+            Whether to use SSL verification, or the path to the SSL certificate file.
+
+        Returns:
+        --------
+            (workflow name, True if the workflow is a Platform Workflow (module)).
+        """
+        workflow = self.get_field_from_jobs_endpoint(job_id, field="workflow",
+                                                     verify=verify) or {}
+        return workflow.get('name'), workflow.get('group') in PLATFORM_WORKFLOW_GROUPS
+
     def clone_or_resume_job(self, 
                   source_job_id,
                   queue_name=None,
@@ -1288,7 +1350,8 @@ class Job(Cloudos):
                   project_name=None,
                   parameters=None,
                   verify=True,
-                  mode=None):
+                  mode=None,
+                  environment_variable=None):
         """Clone or resume an existing job with optional parameter overrides.
 
         Parameters
@@ -1329,12 +1392,17 @@ class Job(Cloudos):
             the SSL certificate file.
         mode : str, optional
             The mode to use for the job (e.g. "clone", "resume").
+        environment_variable : tuple, optional
+            Nextflow runtime environment variable overrides in the form ('NXF_SYNTAX_PARSER=v2',).
+            Each one replaces the variable with the same name from the original job, or is added.
 
         Returns
         -------
         str
             The Lifebit Platform job ID of the cloned/resumed job.
         """
+        # Parse first so a malformed value fails before any API call
+        environment_variable_overrides = parse_environment_variables(environment_variable)
 
         # Get the original job payload
         original_payload = self.get_job_request_payload(source_job_id, verify=verify)
@@ -1385,9 +1453,24 @@ class Job(Cloudos):
                 cloned_payload['masterInstance'] = {'requestedInstance': {}}
             cloned_payload['masterInstance']['requestedInstance']['type'] = master_instance
 
-        # Override nextflow version if provided (only for non-docker workflows)
+        # Override nextflow version if provided (only for non-docker workflows).
+        # Platform Workflows keep their fixed version, as in 'job run'.
+        execution_platform = cloned_payload.get('executionPlatform', 'aws')
+        nextflow_versions = None
+        source_workflow = None
         if nextflow_version and 'nextflowVersion' in cloned_payload:
-            cloned_payload['nextflowVersion'] = nextflow_version
+            source_workflow = self.get_source_workflow(source_job_id, verify=verify)
+            workflow_name, is_module = source_workflow
+            nextflow_versions = fetch_nextflow_versions(self, workspace_id=self.workspace_id,
+                                                        execution_platform=execution_platform,
+                                                        verify=verify)
+            cloned_payload['nextflowVersion'] = resolve_nextflow_version(
+                nextflow_version=nextflow_version,
+                execution_platform=execution_platform,
+                is_module=is_module,
+                workflow_name=workflow_name,
+                nextflow_versions=nextflow_versions
+            )
         elif nextflow_version and cloned_payload['executionPlatform'] == 'azure' and\
             nextflow_version not in ['22.11.1-edge', 'latest']:
             print("Azure workspace only uses Nextflow version 22.11.1-edge, option '--nextflow-version' is ignored.\n")
@@ -1455,6 +1538,36 @@ class Job(Cloudos):
             cloned_payload['batch'] = {"enabled": False}
             if resumable:
                 print("'resumable' option is not applicable when resuming a bash job, ignoring '--resumable' flag.\n")
+
+        # Merge environment variable overrides into the ones of the original job, then check the
+        # result against the final Nextflow version (it may have been changed with --nextflow-version)
+        environment_variables = merge_environment_variables(
+            cloned_payload.get('environmentVariables'), environment_variable_overrides)
+        if environment_variables:
+            if 'command' in cloned_payload:
+                workflow_type = 'docker'
+            elif 'cromwellCloudResources' in cloned_payload:
+                workflow_type = 'wdl'
+            else:
+                workflow_type = 'nextflow'
+            is_module = False
+            if workflow_type == 'nextflow':
+                if source_workflow is None:
+                    source_workflow = self.get_source_workflow(source_job_id,
+                                                               verify=verify)
+                is_module = source_workflow[1]
+            if (nextflow_versions is None and workflow_type == 'nextflow'
+                    and not is_module):
+                nextflow_versions = fetch_nextflow_versions(
+                    self, workspace_id=self.workspace_id,
+                    execution_platform=execution_platform, verify=verify)
+            validate_environment_variables(environment_variables,
+                                           cloned_payload.get('nextflowVersion'),
+                                           workflow_type=workflow_type,
+                                           execution_platform=execution_platform,
+                                           is_module=is_module,
+                                           nextflow_versions=nextflow_versions)
+            cloned_payload['environmentVariables'] = environment_variables
 
         # Handle job queue override
         if queue_name:
@@ -1540,11 +1653,12 @@ class Job(Cloudos):
     def fix_boolean_strings(self, obj):
         """
         Recursively convert string booleans ('True', 'False') into real booleans
-        inside dicts, lists, or nested structures. It excludes 'textValues' as they
-        have to remain as text even if the text is 'true'.
+        inside dicts, lists, or nested structures. It excludes 'textValues' and
+        'environmentVariables' as they have to remain as text even if the text is 'true'.
         """
         if isinstance(obj, dict):
-            return {k: self.fix_boolean_strings(v) if k != 'textValue' else v for k, v in obj.items()}
+            return {k: self.fix_boolean_strings(v) if k not in ('textValue', 'environmentVariables') else v
+                    for k, v in obj.items()}
         elif isinstance(obj, list):
             return [self.fix_boolean_strings(v) for v in obj]
         elif isinstance(obj, str):

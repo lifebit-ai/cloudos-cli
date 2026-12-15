@@ -1,0 +1,65 @@
+{
+  "defaultVersion": "22.10.8",
+  "nextflowVersions": [
+    {
+      "title": "22.10.8",
+      "description": "This version supports both Nextflow DSL1 and DSL2.",
+      "version": "22.10.8",
+      "environmentVariables": []
+    },
+    {
+      "title": "24.04.4",
+      "description": "This version supports Nextflow DSL2 only.",
+      "version": "24.04.4",
+      "environmentVariables": []
+    },
+    {
+      "title": "25.04.8",
+      "description": "This version supports Nextflow DSL2 only.",
+      "version": "25.04.8",
+      "environmentVariables": [
+        {
+          "name": "NXF_SYNTAX_PARSER",
+          "description": "Selects the Nextflow script and configuration parser. 'v1' uses the legacy parser; 'v2' uses the strict syntax parser, which enforces the stricter Nextflow language specification.",
+          "type": "enum",
+          "allowedValues": [
+            "v1",
+            "v2"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "25.10.4",
+      "description": "This version supports Nextflow DSL2 only.",
+      "version": "25.10.4",
+      "environmentVariables": [
+        {
+          "name": "NXF_SYNTAX_PARSER",
+          "description": "Selects the Nextflow script and configuration parser. 'v1' uses the legacy parser; 'v2' uses the strict syntax parser, which enforces the stricter Nextflow language specification.",
+          "type": "enum",
+          "allowedValues": [
+            "v1",
+            "v2"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "26.04.6",
+      "description": "This version supports Nextflow DSL2 only and strict syntax parser (v2) is enforced.",
+      "version": "26.04.6",
+      "environmentVariables": [
+        {
+          "name": "NXF_SYNTAX_PARSER",
+          "description": "Selects the Nextflow script and configuration parser. 'v1' uses the legacy parser; 'v2' uses the strict syntax parser, which enforces the stricter Nextflow language specification.",
+          "type": "enum",
+          "allowedValues": [
+            "v1",
+            "v2"
+          ]
+        }
+      ]
+    }
+  ]
+}
