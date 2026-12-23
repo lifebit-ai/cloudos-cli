@@ -6,8 +6,13 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util import Retry
 
+# Waits 0, 4, 8, 16 and 32 seconds between the 5 default retries (60 s in total),
+# so that a rate-limited request (429) outlasts the rate-limit window
+RETRY_BACKOFF_FACTOR = 2
 
-def retry_requests_get(url, total=5, status_forcelist=[429, 500, 502, 503, 504], **kwargs):
+
+def retry_requests_get(url, total=5, status_forcelist=[429, 500, 502, 503, 504],
+                       backoff_factor=RETRY_BACKOFF_FACTOR, **kwargs):
     """Wrap normal requests get with an error strategy.
 
     Parameters
@@ -18,6 +23,9 @@ def retry_requests_get(url, total=5, status_forcelist=[429, 500, 502, 503, 504],
         Total number of retries
     status_forcelist : list
         A list of ints with the status codes to trigger the retries
+    backoff_factor : float
+        Factor of the exponential delay between retries. A 'Retry-After' header in
+        the response takes precedence
 
     Return
     ------
@@ -26,7 +34,8 @@ def retry_requests_get(url, total=5, status_forcelist=[429, 500, 502, 503, 504],
     """
     retry_strategy = Retry(
         total=total,
-        status_forcelist=status_forcelist
+        status_forcelist=status_forcelist,
+        backoff_factor=backoff_factor
     )
     # Create an HTTP adapter with the retry strategy and mount it to session
     adapter = HTTPAdapter(max_retries=retry_strategy)
@@ -41,7 +50,8 @@ def retry_requests_get(url, total=5, status_forcelist=[429, 500, 502, 503, 504],
     return response
 
 
-def retry_requests_post(url, total=5, status_forcelist=[429, 500, 502, 503, 504], **kwargs):
+def retry_requests_post(url, total=5, status_forcelist=[429, 500, 502, 503, 504],
+                        backoff_factor=RETRY_BACKOFF_FACTOR, **kwargs):
     """Wrap normal requests post with an error strategy.
 
     Parameters
@@ -52,6 +62,9 @@ def retry_requests_post(url, total=5, status_forcelist=[429, 500, 502, 503, 504]
         Total number of retries
     status_forcelist : list
         A list of ints with the status codes to trigger the retries
+    backoff_factor : float
+        Factor of the exponential delay between retries. A 'Retry-After' header in
+        the response takes precedence
 
     Return
     ------
@@ -60,7 +73,8 @@ def retry_requests_post(url, total=5, status_forcelist=[429, 500, 502, 503, 504]
     """
     retry_strategy = Retry(
         total=total,
-        status_forcelist=status_forcelist
+        status_forcelist=status_forcelist,
+        backoff_factor=backoff_factor
     )
     # Create an HTTP adapter with the retry strategy and mount it to session
     adapter = HTTPAdapter(max_retries=retry_strategy)
@@ -75,7 +89,8 @@ def retry_requests_post(url, total=5, status_forcelist=[429, 500, 502, 503, 504]
     return response
 
 
-def retry_requests_put(url, total=5, status_forcelist=[429, 500, 502, 503, 504], **kwargs):
+def retry_requests_put(url, total=5, status_forcelist=[429, 500, 502, 503, 504],
+                       backoff_factor=RETRY_BACKOFF_FACTOR, **kwargs):
     """Wrap normal requests put with an error strategy.
 
     Parameters
@@ -86,6 +101,9 @@ def retry_requests_put(url, total=5, status_forcelist=[429, 500, 502, 503, 504],
         Total number of retries
     status_forcelist : list
         A list of ints with the status codes to trigger the retries
+    backoff_factor : float
+        Factor of the exponential delay between retries. A 'Retry-After' header in
+        the response takes precedence
 
     Return
     ------
@@ -94,7 +112,8 @@ def retry_requests_put(url, total=5, status_forcelist=[429, 500, 502, 503, 504],
     """
     retry_strategy = Retry(
         total=total,
-        status_forcelist=status_forcelist
+        status_forcelist=status_forcelist,
+        backoff_factor=backoff_factor
     )
     # Create an HTTP adapter with the retry strategy and mount it to session
     adapter = HTTPAdapter(max_retries=retry_strategy)
@@ -109,7 +128,8 @@ def retry_requests_put(url, total=5, status_forcelist=[429, 500, 502, 503, 504],
     return response
 
 
-def retry_requests_delete(url, total=5, status_forcelist=[429, 500, 502, 503, 504], **kwargs):
+def retry_requests_delete(url, total=5, status_forcelist=[429, 500, 502, 503, 504],
+                          backoff_factor=RETRY_BACKOFF_FACTOR, **kwargs):
     """
     Wrap normal requests DELETE with an error retry strategy.
 
@@ -121,6 +141,9 @@ def retry_requests_delete(url, total=5, status_forcelist=[429, 500, 502, 503, 50
         Total number of retry attempts.
     status_forcelist : list of int
         HTTP status codes that should trigger a retry.
+    backoff_factor : float
+        Factor of the exponential delay between retries. A 'Retry-After' header in
+        the response takes precedence
     **kwargs :
         Additional keyword arguments passed to `requests.delete`.
 
@@ -132,6 +155,7 @@ def retry_requests_delete(url, total=5, status_forcelist=[429, 500, 502, 503, 50
     retry_strategy = Retry(
         total=total,
         status_forcelist=status_forcelist,
+        backoff_factor=backoff_factor,
         allowed_methods=["DELETE"]
     )
     adapter = HTTPAdapter(max_retries=retry_strategy)

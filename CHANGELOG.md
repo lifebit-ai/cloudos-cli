@@ -1,5 +1,11 @@
 ## lifebit-ai/cloudos-cli: changelog
 
+## v2.102.1 (2026-12-23)
+
+### Fix:
+
+- Retried requests now wait between attempts (0, 4, 8, 16 and 32 s, or the time in the `Retry-After` header). The 5 retries were sent back to back, so a single rate-limited request (HTTP 429) could stop `job run --wait-completion` with "too many 429 error responses" while the job kept running. A request that keeps failing with 429, 500, 502, 503 or 504 now takes about a minute to report the error
+
 ## v2.102.0 (2026-12-07)
 
 ### Feat:
